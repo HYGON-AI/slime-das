@@ -216,6 +216,15 @@ def get_optimizer_param_scheduler(args: Namespace, optimizer: MegatronOptimizer)
     else:
         lr_warmup_steps = args.lr_warmup_iters * args.global_batch_size
 
+    start_wd = args.start_weight_decay
+    end_wd = args.end_weight_decay
+    if args.weight_decay_incr_style == "constant":
+        # Some Megatron versions leave these unset after argument validation.
+        if start_wd is None:
+            start_wd = args.weight_decay
+        if end_wd is None:
+            end_wd = args.weight_decay
+
     opt_param_scheduler = OptimizerParamScheduler(
         optimizer,
         init_lr=args.lr_warmup_init,
@@ -224,8 +233,8 @@ def get_optimizer_param_scheduler(args: Namespace, optimizer: MegatronOptimizer)
         lr_warmup_steps=lr_warmup_steps,
         lr_decay_steps=lr_decay_steps,
         lr_decay_style=args.lr_decay_style,
-        start_wd=args.start_weight_decay,
-        end_wd=args.end_weight_decay,
+        start_wd=start_wd,
+        end_wd=end_wd,
         wd_incr_steps=wd_incr_steps,
         wd_incr_style=args.weight_decay_incr_style,
         use_checkpoint_opt_param_scheduler=args.use_checkpoint_opt_param_scheduler,

@@ -184,7 +184,10 @@ class Attention(HuggingfaceAttention):
         cp_comm_type: str = "p2p",
         pg_collection=None,
         name: str | None = None,
+        *,
+        is_mtp_layer: bool = False,
     ):
+        # Megatron also passes is_mtp_layer when building ordinary decoder layers.
         super().__init__(
             args,
             config,
