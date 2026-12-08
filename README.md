@@ -1,6 +1,6 @@
 # slime-das
 
-slime-das 是基于 [THUDM/slime](https://github.com/THUDM/slime) v0.3.0 的 HCU 平台适配版本，用于基于 Megatron-LM 和 SGLang 的大规模强化学习训练。
+slime-das 是基于 [THUDM/slime](https://github.com/THUDM/slime) v0.3.2 的 HCU 平台适配版本，用于基于 Megatron-LM 和 SGLang 的大规模强化学习训练。
 
 ## 特性
 
@@ -10,6 +10,7 @@ slime-das 是基于 [THUDM/slime](https://github.com/THUDM/slime) v0.3.0 的 HCU
 - 支持 Megatron-LM Actor 训练
 - 支持通过 Megatron-Bridge 加载 HuggingFace 模型权重
 - 提供 Qwen、GLM 和 DeepSeek 模型训练示例
+- 支持 GLM-5.3 Flash 训练、FP8 和多节点运行
 
 ## 目录结构
 
@@ -77,9 +78,10 @@ bash run_qwen3_4b.sh
 | --- | --- | --- |
 | Qwen3-4B | 标准训练 | `hcu_example/run_qwen3_4b.sh` |
 | Qwen3-4B | 全异步 rollout 训练 | `hcu_example/run_qwen3_4b_fully_async.sh` |
-| Qwen3.5-4B | `torch_dist` checkpoint 训练 | `hcu_example/run_qwen3.5_4b.sh` |
+| Qwen3.5-4B | 训练示例 | `hcu_example/run_qwen3.5_4b.sh` |
 | GLM-4.6（4 层） | 功能验证示例 | `hcu_example/run_glm4.6_4layer.sh` |
 | GLM-5（4 层） | 功能验证示例 | `hcu_example/run_glm5_4layer.sh` |
+| GLM-5.3 Flash | 训练和多节点示例 | `hcu_example/run_glm53_flash_8gpu.sh`、`hcu_example/run_glm53_flash_multinode.sh` |
 | DeepSeek-R1（4 层） | 功能验证示例 | `hcu_example/run_deepseek_r1_4layer.sh` |
 | DeepSeek-R1-Distill-Llama-70B（4 层） | 功能验证示例 | `hcu_example/run_deepseek_r1_distill_llama_70b_4layer.sh` |
 
@@ -99,8 +101,8 @@ slime-das 基于 [THUDM/slime](https://github.com/THUDM/slime) 进行 HCU 平台
 
 - 上游仓库：https://github.com/THUDM/slime
 - 上游分支：`main`
-- 上游版本：`v0.3.0`
-- 上游 Commit：`bf14dc21f9500746447f2572d0692e981c4d2a7e`
+- 上游版本：`v0.3.2`（包含 HCU 适配及后续修改）
+- 上游 v0.3.2 标签 Commit：`3778dbf6d1a533ab478ecf5ddaa11449a47752b2`
 - 上游许可证：`Apache-2.0`
 
 Modified by Hygon Information Technology Co., Ltd., 2026.

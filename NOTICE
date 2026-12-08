@@ -18,7 +18,7 @@ This product is derived from and contains modifications to:
 
   slime
   Source:   https://github.com/THUDM/slime
-  Baseline: v0.3.0
+  Baseline: v0.3.2 (with local adaptations)
   License:  Apache License, Version 2.0
 
 The original copyright notices and license terms in upstream source files are
