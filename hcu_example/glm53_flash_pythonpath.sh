@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the GLM-5.3 Flash driver and rollout actor environments.
 BRIDGE_ROOT="${BRIDGE_ROOT:-$(dirname -- "${SLIME_ROOT}")/Megatron-bridge-das}"
 if [[ -d "${BRIDGE_ROOT}/3rdparty/Megatron-LM/megatron" ]]; then

@@ -36,15 +36,15 @@ fi
 SOCKET_IFNAME=${SOCKET_IFNAME:-eth0}
 
 CKPT_ARGS=(
-   --hf-checkpoint $BASE_DIR/GLM-5.2-FP8
-   --ref-load $BASE_DIR/GLM-5.2_torch_dist
-   --load $BASE_DIR/GLM-5.2_slime
-   --save $BASE_DIR/GLM-5.2_slime
+   --hf-checkpoint "$BASE_DIR/GLM-5.2-FP8"
+   --ref-load "$BASE_DIR/GLM-5.2_torch_dist"
+   --load "$BASE_DIR/GLM-5.2_slime"
+   --save "$BASE_DIR/GLM-5.2_slime"
    --save-interval 20
 )
 
 ROLLOUT_ARGS=(
-   --prompt-data $BASE_DIR/dapo-math-17k/dapo-math-17k.jsonl
+   --prompt-data "$BASE_DIR/dapo-math-17k/dapo-math-17k.jsonl"
    --input-key prompt
    --label-key label
    --apply-chat-template
@@ -274,12 +274,12 @@ ray job submit --address="http://127.0.0.1:8265" \
    --colocate \
    --no-check-for-nan-in-loss-and-grad \
    --update-weight-buffer-size $(( 1024 * 1024 * 1024 * 2 )) \
-   ${MODEL_ARGS[@]} \
-   ${CKPT_ARGS[@]} \
-   ${ROLLOUT_ARGS[@]} \
-   ${OPTIMIZER_ARGS[@]} \
-   ${GRPO_ARGS[@]} \
-   ${WANDB_ARGS[@]} \
-   ${PERF_ARGS[@]} \
-   ${SGLANG_ARGS[@]} \
-   ${MISC_ARGS[@]}
+   "${MODEL_ARGS[@]}" \
+   "${CKPT_ARGS[@]}" \
+   "${ROLLOUT_ARGS[@]}" \
+   "${OPTIMIZER_ARGS[@]}" \
+   "${GRPO_ARGS[@]}" \
+   "${WANDB_ARGS[@]}" \
+   "${PERF_ARGS[@]}" \
+   "${SGLANG_ARGS[@]}" \
+   "${MISC_ARGS[@]}"
