@@ -33,3 +33,11 @@ Third-party dependencies
 Third-party dependencies are installed separately and are governed by their
 own license terms. Refer to each dependency's distribution and license files
 for details.
+
+Additional upstream baseline for the v0.3.2 integration
+
+  slime
+  Source:   https://github.com/THUDM/slime
+  Baseline: v0.3.2 (with local adaptations)
+  Commit:   3778dbf6d1a533ab478ecf5ddaa11449a47752b2
+  License:  Apache License, Version 2.0

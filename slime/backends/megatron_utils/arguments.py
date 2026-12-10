@@ -2,13 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import ast
+import inspect
 import logging
 
 from megatron.training.arguments import parse_args as _megatron_parse_args
 from megatron.training.arguments import validate_args as _megatron_validate_args
-#from megatron.training.tokenizer.tokenizer import _vocab_size_with_padding
-from megatron.core.tokenizers.utils.build_tokenizer import vocab_size_with_padding as _vocab_size_with_padding
+
 from transformers import AutoConfig
+from slime.utils.model_config import load_hf_config
+
+try:
+    from megatron.core.tokenizers.utils.build_tokenizer import vocab_size_with_padding as _vocab_size_with_padding
+except ImportError:
+    from megatron.training.tokenizer.tokenizer import _vocab_size_with_padding
 
 __all__ = ["validate_args", "megatron_parse_args", "set_default_megatron_args"]
 
@@ -18,6 +24,8 @@ logger = logging.getLogger(__name__)
 _ALLGATHER_CP_DSA_ARCHITECTURES = {
     "DeepseekV32ForCausalLM",
     "GlmMoeDsaForCausalLM",
+    "Glm5NextForCausalLM",
+    "Glm5NextForConditionalGeneration",
 }
 
 
@@ -38,7 +46,7 @@ def _validate_allgather_cp_supported(args, hf_config=None):
 
     raise ValueError(
         "--allgather-cp with --context-parallel-size > 1 is currently only supported for "
-        "DSA attention models (DeepSeek-V3.2 and GLM-5.1). Non-DSA models still use the "
+        "DSA attention models (DeepSeek-V3.2, GLM-5.1 and GLM5-next). Other models still use the "
         "zigzag CP layout and would silently scramble token order under allgather CP. "
         "Please remove --allgather-cp, set --context-parallel-size 1, or use a supported DSA model."
     )
@@ -151,12 +159,22 @@ def _hf_validate_args(args, hf_config):
 def _set_default_megatron_args(args):
     # always use zero optimizer
     args.use_distributed_optimizer = True
+    if not hasattr(args, "enable_gloo_process_groups"):
+        args.enable_gloo_process_groups = True
     # TODO: maybe change this after megatron has good fp8 support
     args.bf16 = not args.fp16
+    # Checkpoint I/O defaults: these keep checkpoint contents unchanged while
+    # reducing repeated validation/planning work and parallelizing load.
+    args.use_persistent_ckpt_worker = True
+    args.ckpt_assume_constant_structure = True
+    args.ckpt_fully_parallel_load = True
     # placeholders
     if args.seq_length is None:
         args.seq_length = 4096
-    args.max_position_embeddings = args.seq_length
+    # Megatron also uses this value as YaRN's original context length. Preserve
+    # the checkpoint/model value when the launcher supplied one explicitly.
+    if args.max_position_embeddings is None:
+        args.max_position_embeddings = args.seq_length
     # TODO: revisit this when megatron(dev) have solved the optimizer-cpu-offload ckpt saving bug
     args.dist_ckpt_save_pre_mcore_014 = True
     # compatible for megatron
@@ -164,7 +182,14 @@ def _set_default_megatron_args(args):
         args.rope_type = "yarn" if args.multi_latent_attention else "rope"
 
     if args.vocab_size and not args.padded_vocab_size:
-        args.padded_vocab_size = _vocab_size_with_padding(args.vocab_size, args)
+        if "tensor_model_parallel_size" in inspect.signature(_vocab_size_with_padding).parameters:
+            args.padded_vocab_size = _vocab_size_with_padding(
+                args.vocab_size,
+                args.make_vocab_size_divisible_by,
+                args.tensor_model_parallel_size,
+            )
+        else:
+            args.padded_vocab_size = _vocab_size_with_padding(args.vocab_size, args)
 
     if not args.tokenizer_model and not args.tokenizer_type:
         logger.info("--tokenizer-model not set, use --hf-checkpoint as tokenizer model.")
@@ -186,7 +211,7 @@ def megatron_parse_args(extra_args_provider, skip_hf_validate=False):
 
     hf_config = None
     if args.hf_checkpoint and not skip_hf_validate:
-        hf_config = AutoConfig.from_pretrained(args.hf_checkpoint, trust_remote_code=True)
+        hf_config = load_hf_config(args.hf_checkpoint, trust_remote_code=True)
         _hf_validate_args(args, hf_config)
 
     if not skip_hf_validate:

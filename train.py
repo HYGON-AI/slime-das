@@ -1,23 +1,35 @@
 import ray
 
+from slime.observability.logging_utils import configure_logger, finish_tracking, init_tracking
 from slime.ray.placement_group import create_placement_groups, create_rollout_manager, create_training_models
 from slime.utils.arguments import parse_args
-from slime.utils.logging_utils import configure_logger, finish_tracking, init_tracking, update_tracking_open_metrics
 from slime.utils.misc import should_run_periodic_action
 
 import logging
 logger = logging.getLogger(__name__)
 
-try:
-    from hcu_megatron import megatron_adaptor
-except ModuleNotFoundError as error:
-    if error.name != "hcu_megatron":
-        raise
-    megatron_adaptor = None
-    logger.info("hcu_megatron is not installed. GLM5 cannot run.")
+from importlib import import_module
+
+megatron_adaptor = None
+
+for package in ("hcu_megatron_bridge", "hcu_megatron"):
+    module_name = f"{package}.megatron_adaptor"
+    try:
+        megatron_adaptor = import_module(module_name)
+        logger.info("Loaded HCU adapter: %s", module_name)
+        break
+    except ModuleNotFoundError as error:
+        # 仅在包或适配器本身不存在时尝试下一个。
+        if error.name not in (package, module_name):
+            raise
+
+if megatron_adaptor is None:
+    logger.info("No HCU Megatron adapter found. GLM5 cannot run.")
     
 def train(args):
     configure_logger()
+    release_train = args.release_train
+
     # allocate the GPUs
     pgs = create_placement_groups(args)
     init_tracking(args)
@@ -26,14 +38,9 @@ def train(args):
     # need to initialize rollout manager first to calculate num_rollout
     rollout_manager, num_rollout_per_epoch = create_rollout_manager(args, pgs["rollout"])
 
-    # Update primary W&B with SGLang metrics endpoint now that servers are up.
-    router_addr = ray.get(rollout_manager.get_metrics_router_addr.remote())
-    update_tracking_open_metrics(args, router_addr)
-
-    # create the actor and critic models
     actor_model, critic_model = create_training_models(args, pgs, rollout_manager)
 
-    if args.offload_rollout:
+    if args.offload_rollout and not release_train:
         ray.get(rollout_manager.onload_weights.remote())
 
     # Always push actor weights to rollout once weights are loaded.
@@ -58,21 +65,6 @@ def train(args):
             else:
                 critic_model.clear_memory()
 
-    def save(rollout_id):
-        actor_trains_this_step = (not args.use_critic) or rollout_id >= args.num_critic_only_steps
-        if actor_trains_this_step:
-            actor_model.save_model(
-                rollout_id,
-                force_sync=rollout_id == args.num_rollout - 1,
-            )
-        if args.use_critic:
-            critic_model.save_model(
-                rollout_id,
-                force_sync=rollout_id == args.num_rollout - 1,
-            )
-        if args.rollout_global_dataset:
-            ray.get(rollout_manager.save.remote(rollout_id))
-
     # train loop.
     for rollout_id in range(args.start_rollout_id, args.num_rollout):
         if args.eval_interval is not None and rollout_id == 0 and not args.skip_eval_before_train:
@@ -83,22 +75,32 @@ def train(args):
         if args.offload_rollout:
             ray.get(rollout_manager.offload.remote())
 
-        actor_trains_this_step = (not args.use_critic) or rollout_id >= args.num_critic_only_steps
+        if release_train:
+            actor_model.create()
 
+        actor_trains = (not args.use_critic) or rollout_id >= args.num_critic_only_steps
         if args.use_critic:
             value_refs = critic_model.async_train(rollout_id, rollout_data_ref)
-            if actor_trains_this_step:
+            if actor_trains:
                 ray.get(actor_model.async_train(rollout_id, rollout_data_ref, external_data=value_refs))
             else:
                 ray.get(value_refs)
         else:
             ray.get(actor_model.async_train(rollout_id, rollout_data_ref))
 
-        if should_run_periodic_action(rollout_id, args.save_interval, num_rollout_per_epoch, args.num_rollout):
-            save(rollout_id)
+        if release_train or should_run_periodic_action(
+            rollout_id, args.save_interval, num_rollout_per_epoch, args.num_rollout
+        ):
+            force_sync = release_train or rollout_id == args.num_rollout - 1
+            if actor_trains:
+                actor_model.save_model(rollout_id, force_sync=force_sync)
+            if args.use_critic:
+                critic_model.save_model(rollout_id, force_sync=force_sync)
+            if args.rollout_global_dataset:
+                ray.get(rollout_manager.save.remote(rollout_id))
 
-        offload_train(actor_trains_this_step)
-        if args.offload_rollout:
+        offload_train(actor_trains)
+        if args.offload_rollout and not release_train:
             ray.get(rollout_manager.onload_weights.remote())
         actor_model.update_weights()
 
