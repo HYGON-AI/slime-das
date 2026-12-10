@@ -13,8 +13,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 export MODEL_LABEL="${MODEL_LABEL:-GLM-5.2}"
 export MODEL_TAG="${MODEL_TAG:-glm52}"
-export MODEL_PATH="${MODEL_PATH:-/home/Download/glm5/GLM-5.2-4layers-64experts}"
-export SAVE_ROOT="${SAVE_ROOT:-/home/Download/glm5/GLM-5.2-4layers-64experts_slime}"
+export MODEL_PATH="${MODEL_PATH:-${SCRIPT_DIR}/models/GLM-5.2-4layers-64experts}"
+export SAVE_ROOT="${SAVE_ROOT:-${SCRIPT_DIR}/output/glm52_4layer}"
 
 # Must exactly match the sliced HF config.json.
 export MODEL_NUM_LAYERS="${MODEL_NUM_LAYERS:-4}"

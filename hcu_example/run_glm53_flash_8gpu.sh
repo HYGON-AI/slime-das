@@ -8,10 +8,10 @@ RUN_MODE="${RUN_MODE:-smoke}" # smoke: 4-layer checkpoint; full: 45-layer checkp
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 SLIME_ROOT="${SLIME_ROOT:-$(cd -- "${here}/.." && pwd -P)}"
 export HCU_SLIME_MEGATRON_ADAPTER="${HCU_SLIME_MEGATRON_ADAPTER:-bridge}"
-BRIDGE_ROOT="${BRIDGE_ROOT:-/home/Megatron-bridge-das}"
+BRIDGE_ROOT="${BRIDGE_ROOT:-$(dirname -- "${SLIME_ROOT}")/Megatron-bridge-das}"
 SGLANG_ROOT="${SGLANG_ROOT:-}" # optional source checkout; empty uses installed package
-FULL_MODEL_PATH="${FULL_MODEL_PATH:-/model/GLM-5.3-Flash}"
-SMOKE_MODEL_PATH="${SMOKE_MODEL_PATH:-/home/GLM-5.3-Flash-4layers}"
+FULL_MODEL_PATH="${FULL_MODEL_PATH:-}"
+SMOKE_MODEL_PATH="${SMOKE_MODEL_PATH:-}"
 PROMPT_DATA="${PROMPT_DATA:-}" # required in full mode; smoke makes a temporary example
 SAVE_ROOT="${SAVE_ROOT:-${SLIME_ROOT}/hcu_example/output/glm53_flash}"
 NODE_IP="${NODE_IP:-127.0.0.1}"
@@ -32,12 +32,12 @@ MEGATRON_LM_ROOT="${MEGATRON_LM_ROOT:-${MEGATRON_BRIDGE_ROOT}/3rdparty/Megatron-
 HCU_BRIDGE_SRC="${HCU_BRIDGE_SRC:-${BRIDGE_ROOT}/hcu_megatron_bridge/src}"
 case "${RUN_MODE}" in
   smoke)
-    MODEL_PATH="${SMOKE_MODEL_PATH}"; MODEL_LAYERS=4; MODEL_MOE_LAYER_FREQ='[0]*3+[1]*1'
+    MODEL_PATH="${SMOKE_MODEL_PATH:?Set SMOKE_MODEL_PATH to the 4-layer checkpoint directory}"; MODEL_LAYERS=4; MODEL_MOE_LAYER_FREQ='[0]*3+[1]*1'
     NUM_ROLLOUT="${NUM_ROLLOUT:-1}"; ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-1}"
     N_SAMPLES_PER_PROMPT="${N_SAMPLES_PER_PROMPT:-8}"; GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-8}"
     RM_TYPE="${RM_TYPE:-random}"; OPTIMIZER_CPU_OFFLOAD="${OPTIMIZER_CPU_OFFLOAD:-0}" ;;
   full)
-    MODEL_PATH="${FULL_MODEL_PATH}"; MODEL_LAYERS=45; MODEL_MOE_LAYER_FREQ='[0]*3+[1]*42'
+    MODEL_PATH="${FULL_MODEL_PATH:?Set FULL_MODEL_PATH to the full checkpoint directory}"; MODEL_LAYERS=45; MODEL_MOE_LAYER_FREQ='[0]*3+[1]*42'
     NUM_ROLLOUT="${NUM_ROLLOUT:-100}"; ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-2}"
     N_SAMPLES_PER_PROMPT="${N_SAMPLES_PER_PROMPT:-8}"; GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-16}"
     RM_TYPE="${RM_TYPE:-deepscaler}"; OPTIMIZER_CPU_OFFLOAD="${OPTIMIZER_CPU_OFFLOAD:-1}"

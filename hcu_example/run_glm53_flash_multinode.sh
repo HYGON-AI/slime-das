@@ -6,7 +6,7 @@ set -euo pipefail
 HOSTFILE="${HOSTFILE:-}"
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 SLIME_ROOT="${SLIME_ROOT:-$(cd -- "${here}/.." && pwd -P)}"
-MODEL_PATH="${MODEL_PATH:-}"
+MODEL_PATH="${MODEL_PATH:?Set MODEL_PATH to the shared checkpoint directory}"
 PROMPT_DATA="${PROMPT_DATA:-}"
 DOCKER_CONTAINER="${DOCKER_CONTAINER:-slime_glm53flash}"
 SSH_USER="${SSH_USER:-root}"
@@ -35,8 +35,8 @@ SAVE_ROOT="${SAVE_ROOT:-${SLIME_ROOT}/hcu_example/output/glm53_flash_8layers_rl}
 SAVE_INTERVAL="${SAVE_INTERVAL:-10}"
 TP="${TP:-1}"
 case "${RUN_MODE}" in
-  smoke) LAYERS="${SMOKE_LAYERS:-8}"; [[ "${LAYERS}" =~ ^[0-9]+$ ]] && (( LAYERS > 3 )) || { echo "SMOKE_LAYERS must be an integer greater than 3" >&2; exit 2; }; MODEL_PATH="${MODEL_PATH:-/home/GLM-5.3-Flash-${LAYERS}layers}"; MOE_FREQ="[0]*3+[1]*$((LAYERS-3))"; PP="${PP:-2}"; CP="${CP:-1}"; EP="${EP:-8}"; ROLLOUT_TP="${ROLLOUT_TP:-8}"; RM_TYPE="${RM_TYPE:-random}"; NUM_ROLLOUT="${NUM_ROLLOUT:-1}"; ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-1}"; GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-8}" ;;
-  full) MODEL_PATH="${MODEL_PATH:-/model/GLM-5.3-Flash}"; LAYERS=45; MOE_FREQ='[0]*3+[1]*42'; PP="${PP:-4}"; CP="${CP:-2}"; EP="${EP:-16}"; ROLLOUT_TP="${ROLLOUT_TP:-16}"; RM_TYPE="${RM_TYPE:-deepscaler}"; NUM_ROLLOUT="${NUM_ROLLOUT:-100}"; ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-2}"; GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-16}"; echo 'Full topology and memory requirements are unverified on BW1000.' >&2 ;;
+  smoke) LAYERS="${SMOKE_LAYERS:-8}"; [[ "${LAYERS}" =~ ^[0-9]+$ ]] && (( LAYERS > 3 )) || { echo "SMOKE_LAYERS must be an integer greater than 3" >&2; exit 2; }; MOE_FREQ="[0]*3+[1]*$((LAYERS-3))"; PP="${PP:-2}"; CP="${CP:-1}"; EP="${EP:-8}"; ROLLOUT_TP="${ROLLOUT_TP:-8}"; RM_TYPE="${RM_TYPE:-random}"; NUM_ROLLOUT="${NUM_ROLLOUT:-1}"; ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-1}"; GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-8}" ;;
+  full) LAYERS=45; MOE_FREQ='[0]*3+[1]*42'; PP="${PP:-4}"; CP="${CP:-2}"; EP="${EP:-16}"; ROLLOUT_TP="${ROLLOUT_TP:-16}"; RM_TYPE="${RM_TYPE:-deepscaler}"; NUM_ROLLOUT="${NUM_ROLLOUT:-100}"; ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-2}"; GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-16}"; echo 'Full topology and memory requirements are unverified on BW1000.' >&2 ;;
   *) echo 'RUN_MODE must be smoke or full' >&2; exit 2 ;;
 esac
 
