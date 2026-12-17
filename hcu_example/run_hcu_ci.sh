@@ -20,6 +20,7 @@ export MODEL_PATH="${MODEL_PATH:-/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-
 export SAVE_ROOT="${SAVE_ROOT:-${SLIME_ROOT}/.hcu-core/${SCENARIO}/checkpoints}"
 export LOG_DIR="${LOG_DIR:-${SLIME_ROOT}/.hcu-core/${SCENARIO}/logs}"
 export NODE_IP="${NODE_IP:-127.0.0.1}"
+export NUM_GPUS="${NUM_GPUS:-8}"
 
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/common_env.sh"
@@ -54,7 +55,20 @@ if [[ "${SCENARIO}" == "smoke" ]]; then
   }
 fi
 
-python3 -c 'import hcu_megatron, ray, sglang, torch; count = torch.cuda.device_count(); print(f"ray={ray.__version__} sglang={sglang.__version__} devices={count} first={torch.cuda.get_device_name(0)}"); assert count >= 8'
+python3 - <<'PY'
+import os
+
+import hcu_megatron
+import ray
+import sglang
+import torch
+
+count = torch.cuda.device_count()
+required = int(os.environ["NUM_GPUS"])
+if count < required:
+    raise SystemExit(f"Expected at least {required} visible HCU devices, found {count}.")
+print(f"ray={ray.__version__} sglang={sglang.__version__} devices={count} first={torch.cuda.get_device_name(0)}")
+PY
 mkdir -p "${SAVE_ROOT}" "${LOG_DIR}"
 bash "${SCRIPT_DIR}/start_ray.sh" "${NODE_IP}"
 
@@ -161,9 +175,9 @@ case "${SCENARIO}" in
       --log-dir "${LOG_DIR}"
     ;;
   ppo-colocate)
-    export COLOCATE_ACTOR_NUM_GPUS_PER_NODE=8
-    export COLOCATE_ROLLOUT_NUM_GPUS=8
-    export COLOCATE_ROLLOUT_NUM_GPUS_PER_ENGINE=8
+    export COLOCATE_ACTOR_NUM_GPUS_PER_NODE="${NUM_GPUS}"
+    export COLOCATE_ROLLOUT_NUM_GPUS="${NUM_GPUS}"
+    export COLOCATE_ROLLOUT_NUM_GPUS_PER_ENGINE="${NUM_GPUS}"
     export COLOCATE_SGLANG_MEM_FRACTION_STATIC=0.5
     export NUM_ROLLOUT=2
     export ROLLOUT_BATCH_SIZE=2

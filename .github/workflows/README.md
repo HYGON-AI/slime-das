@@ -6,8 +6,8 @@ separate from the static and build smoke workflows.
 
 ## Runtime requirements
 
-The HCU jobs run on the `hygon-bw1100-8card` ARC K8s pool. The job template
-injects eight HCU devices, `/dev/shm`, `/opt/hyhal`, `/public` and
+The HCU jobs run on the `hygon-bw1100-4card` ARC K8s pool. The job template
+injects four HCU devices, `/dev/shm`, `/opt/hyhal`, `/public` and
 `/ci_public`, and the job itself runs inside `HCU_BASE_IMAGE`, so no
 Docker-in-Docker is involved.
 
@@ -51,10 +51,13 @@ branch.
 
 The workflow starts an isolated local Ray head, runs the existing
 `hcu_example/run_qwen3_4b.sh` with one rollout and minimum batch sizes, then
-uploads logs and stops Ray. It passes only when all of the following succeed:
+uploads logs and stops Ray. The smoke test and disaggregated scenarios use
+two devices for training and two for rollout. The colocated PPO scenario
+shares all four devices between the actor, critic, and rollout. The smoke test
+passes only when all of the following succeed:
 
 1. Required model, data, and runtime roots exist.
-2. Ray, PyTorch, and HCU Megatron import successfully and one HCU device is
+2. Ray, PyTorch, and HCU Megatron import successfully and four HCU devices are
    visible.
 3. The Ray head becomes available.
 4. The Qwen3-4B rollout/training command exits with status zero.
