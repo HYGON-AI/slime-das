@@ -39,10 +39,10 @@ jobs:
     # HCU CI runs only when `run-ci` is added (the workflow accepts no other
     # PR event); draft pull requests are still skipped.
     if: github.event_name != 'pull_request_target' || (github.event.label.name == 'run-ci' && github.event.pull_request.draft == false)
-    # ARC K8s pool: the job template injects the eight HCU devices, /dev/shm,
+    # ARC K8s pool: the job template injects four HCU devices, /dev/shm,
     # /opt/hyhal, /public and /ci_public, and the job runs inside the HCU image
     # (no docker-in-job).
-    runs-on: hygon-bw1100-8card
+    runs-on: hygon-bw1100-4card
     timeout-minutes: 120
     container:
       image: ${{ vars.HCU_BASE_IMAGE }}
@@ -68,11 +68,13 @@ jobs:
       SAVE_ROOT: ${{ github.workspace }}/.hcu-core/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.scenario }}/checkpoints
       LOG_DIR: ${{ github.workspace }}/.hcu-core/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.scenario }}/logs
       NODE_IP: "127.0.0.1"
-      NUM_GPUS: "8"
-      HIP_VISIBLE_DEVICES: "0,1,2,3,4,5,6,7"
-      ACTOR_NUM_GPUS_PER_NODE: "4"
-      ROLLOUT_NUM_GPUS: "4"
-      ROLLOUT_NUM_GPUS_PER_ENGINE: "4"
+      NUM_GPUS: "4"
+      HIP_VISIBLE_DEVICES: "0,1,2,3"
+      ACTOR_NUM_GPUS_PER_NODE: "2"
+      ROLLOUT_NUM_GPUS: "2"
+      ROLLOUT_NUM_GPUS_PER_ENGINE: "2"
+      # The colocated launcher shares all four devices across training and rollout.
+      TENSOR_MODEL_PARALLEL_SIZE: ${{ matrix.scenario == 'ppo-colocate' && '4' || '2' }}
       SUBMIT_MODE: direct
       WANDB_MODE: disabled
       TOKENIZERS_PARALLELISM: "false"
@@ -101,7 +103,7 @@ jobs:
             echo "::error::Model config is not readable: ${CI_MODEL_PATH}/config.json"
             exit 2
           }
-          python3 -c 'import torch; count = torch.cuda.device_count(); print(f"devices={count}"); assert count >= 8'
+          python3 -c 'import os, torch; count = torch.cuda.device_count(); print(f"devices={count}"); assert count >= int(os.environ["NUM_GPUS"])'
 
       - name: Run HCU scenario
         shell: bash
