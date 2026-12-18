@@ -21,7 +21,8 @@ variables in the target repository:
 
 - `HCU_BASE_IMAGE`: image used as the job container for the HCU tests.
 - `CI_MODEL_PATH`: model directory readable inside the pod; it must contain
-  `config.json` and `model.safetensors.index.json`.
+  `config.json` and `model.safetensors.index.json`. A directory named
+  `Qwen3-8B` selects the Qwen3-8B Megatron arguments for all HCU scenarios.
 
 Environment-specific pod paths belong only in these repository variables;
 the workflow, README, and scripts must not provide cluster-path fallbacks.
@@ -60,7 +61,7 @@ passes only when all of the following succeed:
 2. Ray, PyTorch, and HCU Megatron import successfully and four HCU devices are
    visible.
 3. The Ray head becomes available.
-4. The Qwen3-4B rollout/training command exits with status zero.
+4. The configured Qwen3 model completes rollout and training with exit status zero.
 
 The workflow runs serially in an isolated environment and must not share model
 outputs or Ray processes with production workloads. Its token has only
