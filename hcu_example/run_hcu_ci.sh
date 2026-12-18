@@ -166,7 +166,7 @@ case "${SCENARIO}" in
       --node-ip "${NODE_IP}" \
       --model-path "${MODEL_PATH}" \
       --data-root "${DATA_ROOT}" \
-      --save-root "${SAVE_ROOT}"
+      --no-save
     ;;
   ppo-disaggregate|streaming-partial)
     bash "${SCRIPT_DIR}/run_qwen3_4b_upstream_core.sh" \
