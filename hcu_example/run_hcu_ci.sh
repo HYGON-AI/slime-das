@@ -154,7 +154,7 @@ case "${SCENARIO}" in
       --node-ip "${NODE_IP}" \
       --model-path "${MODEL_PATH}" \
       --data-root "${DATA_ROOT}" \
-      --save-root "${SAVE_ROOT}"
+      --no-save
     ;;
   fully-async)
     export NUM_ROLLOUT=2

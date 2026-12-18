@@ -153,8 +153,17 @@ def load_model_hf_weights(
     from slime.backends.megatron_utils.update_weight.common import named_params_and_buffers
 
     reader = SafetensorReader(path)
+    is_critic = bool(model) and getattr(model[0], "role", None) == "critic"
     with torch.no_grad():
         for name, parameter in named_params_and_buffers(args, model):
+            # The critic's scalar value head has no bias tensor in a base LM checkpoint.
+            if (
+                is_critic
+                and strip_mcore_wrappers(name) == "output_layer.bias"
+                and parameter.numel() == 1
+                and "lm_head.bias" not in reader
+            ):
+                continue
             # Router._load_from_state_dict normally restores this buffer to
             # FP32 before copying. Direct HF loading bypasses that hook; a
             # model-wide BF16 cast must not quantize the routing correction.

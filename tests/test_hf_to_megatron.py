@@ -45,6 +45,36 @@ from slime.backends.megatron_utils.megatron_to_hf.qwen3moe import convert_qwen3m
 NUM_GPUS = 0
 
 
+def test_direct_hf_load_keeps_initialized_critic_value_head(tmp_path, monkeypatch):
+    from slime.backends.megatron_utils.hf_to_megatron import common
+
+    embeddings = torch.arange(8, dtype=torch.float32).reshape(4, 2)
+    save_file(
+        {"model.embed_tokens.weight": embeddings, "lm_head.weight": embeddings.clone()},
+        tmp_path / "model.safetensors",
+    )
+    model = torch.nn.Module()
+    model.role = "critic"
+    model.embedding = torch.nn.Embedding(4, 2)
+    model.output_layer = torch.nn.Linear(2, 1)
+    original_head = {name: param.detach().clone() for name, param in model.output_layer.named_parameters()}
+    params = [
+        ("module.module.embedding.word_embeddings.weight", model.embedding.weight),
+        ("module.module.output_layer.weight", model.output_layer.weight),
+        ("module.module.output_layer.bias", model.output_layer.bias),
+    ]
+    runtime = types.ModuleType("slime.backends.megatron_utils.update_weight.common")
+    runtime.named_params_and_buffers = lambda args, model: iter(params)
+    monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
+    monkeypatch.setattr(common, "shard_mcore_tensor", lambda name, tensor, parameter: tensor)
+
+    common.load_model_hf_weights(_EXPORT_ARGS, [model], tmp_path, _config("qwen3"), qwen_hf_tensor)
+
+    torch.testing.assert_close(model.embedding.weight, embeddings)
+    for name, param in model.output_layer.named_parameters():
+        torch.testing.assert_close(param, original_head[name])
+
+
 def test_direct_hf_load_preserves_fp32_expert_bias(tmp_path, monkeypatch):
     from slime.backends.megatron_utils.hf_to_megatron import common
 

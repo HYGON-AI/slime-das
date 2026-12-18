@@ -37,6 +37,7 @@ SUBMIT_MODE="${SUBMIT_MODE:-job}"
 RAY_HEAD_ADDRESS="${RAY_HEAD_ADDRESS:-${NODE_IP}:${RAY_PORT}}"
 LOG_DIR="${LOG_DIR:-${SCRIPT_DIR}/logs}"
 RESUME=0
+SAVE_CHECKPOINT=1
 
 usage() {
   cat <<'EOF'
@@ -48,6 +49,7 @@ Options:
   --model-args PATH  Model args script, e.g. scripts/models/qwen3.5-4B.sh
   --data-root PATH   Parent directory of dapo-math-17k and aime-2024
   --save-root PATH   Checkpoint output directory
+  --no-save          Disable checkpoint writes
   --resume           Resume from SAVE_ROOT/latest_checkpointed_iteration.txt
   -h, --help         Show this help
 
@@ -70,6 +72,7 @@ while [[ $# -gt 0 ]]; do
     --model-args) MODEL_ARGS_SCRIPT="$2"; shift 2 ;;
     --data-root) DATA_ROOT="$2"; shift 2 ;;
     --save-root) SAVE_ROOT="$2"; shift 2 ;;
+    --no-save) SAVE_CHECKPOINT=0; shift ;;
     --resume) RESUME=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -101,9 +104,10 @@ CKPT_ARGS=(
   #--megatron-to-hf-mode bridge
   --load "${MODEL_PATH}"
   --ref-load "${MODEL_PATH}"
-  --save "${SAVE_ROOT}"
-  --save-interval 20
 )
+if [[ "${SAVE_CHECKPOINT}" == 1 ]]; then
+  CKPT_ARGS+=(--save "${SAVE_ROOT}" --save-interval 20)
+fi
 
 if [[ "${RESUME}" == 1 ]]; then
   [[ -f "${SAVE_ROOT}/latest_checkpointed_iteration.txt" ]] || {

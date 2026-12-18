@@ -66,6 +66,9 @@ passes only when all of the following succeed:
 3. The Ray head becomes available.
 4. The configured Qwen3 model completes rollout and training with exit status zero.
 
+The smoke test disables checkpoint writes. The `checkpoint` and
+`checkpoint-extended` scenarios verify checkpoint saving and resuming.
+
 The workflow runs serially in an isolated environment and must not share model
 outputs or Ray processes with production workloads. Its token has only
 `contents: read`; it receives no secrets, write permission, or long-lived
