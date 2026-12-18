@@ -39,15 +39,17 @@ jobs:
     # HCU CI runs only when `run-ci` is added (the workflow accepts no other
     # PR event); draft pull requests are still skipped.
     if: github.event_name != 'pull_request_target' || (github.event.label.name == 'run-ci' && github.event.pull_request.draft == false)
-    # ARC K8s pool: the job template injects the eight HCU devices, /dev/shm,
+    # ARC K8s pool: the job template injects four HCU devices, /dev/shm,
     # /opt/hyhal, /public and /ci_public, and the job runs inside the HCU image
     # (no docker-in-job).
-    runs-on: hygon-bw1100-8card
+    runs-on: hygon-bw1100-4card
     timeout-minutes: 60
     container:
       image: ${{ vars.HCU_BASE_IMAGE }}
     env:
       CI_MODEL_PATH: ${{ vars.CI_MODEL_PATH }}
+      # Match the Python bindings to libamd_smi.so from the runner's HyHAL mount.
+      PYTHONPATH: /opt/hyhal/share/smi
       SLIME_ROOT: ${{ github.workspace }}
       HCU_MEGATRON_ROOT: /opt/hcu-megatron
       DATA_ROOT: /opt/slime-data
@@ -57,8 +59,13 @@ jobs:
       SAVE_ROOT: ${{ github.workspace }}/.hcu-smoke/${{ github.run_id }}-${{ github.run_attempt }}/checkpoints
       LOG_DIR: ${{ github.workspace }}/.hcu-smoke/${{ github.run_id }}-${{ github.run_attempt }}/logs
       NODE_IP: "127.0.0.1"
-      NUM_GPUS: "8"
-      HIP_VISIBLE_DEVICES: "0,1,2,3,4,5,6,7"
+      NUM_GPUS: "4"
+      HIP_VISIBLE_DEVICES: "0,1,2,3"
+      ACTOR_NUM_GPUS_PER_NODE: "2"
+      ROLLOUT_NUM_GPUS: "2"
+      ROLLOUT_NUM_GPUS_PER_ENGINE: "2"
+      TENSOR_MODEL_PARALLEL_SIZE: "2"
+      SUBMIT_MODE: direct
       NUM_ROLLOUT: "1"
       ROLLOUT_BATCH_SIZE: "1"
       N_SAMPLES_PER_PROMPT: "1"
@@ -93,7 +100,7 @@ jobs:
             echo "::error::Model config is not readable: ${CI_MODEL_PATH}/config.json"
             exit 2
           }
-          python3 -c 'import torch; count = torch.cuda.device_count(); print(f"devices={count}"); assert count >= 8'
+          python3 -c 'import os, torch; count = torch.cuda.device_count(); print(f"devices={count}"); assert count >= int(os.environ["NUM_GPUS"])'
 
       - name: Run Qwen3-4B minimum rollout and training step
         shell: bash
