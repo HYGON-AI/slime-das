@@ -48,6 +48,8 @@ jobs:
       image: ${{ vars.HCU_BASE_IMAGE }}
     env:
       CI_MODEL_PATH: ${{ vars.CI_MODEL_PATH }}
+      # Match the Python bindings to libamd_smi.so from the runner's HyHAL mount.
+      PYTHONPATH: /opt/hyhal/share/smi
       SLIME_ROOT: ${{ github.workspace }}
       HCU_MEGATRON_ROOT: /opt/hcu-megatron
       DATA_ROOT: /opt/slime-data
