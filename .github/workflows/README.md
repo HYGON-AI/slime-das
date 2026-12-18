@@ -11,6 +11,9 @@ injects four HCU devices, `/dev/shm`, `/opt/hyhal`, `/public` and
 `/ci_public`, and the job itself runs inside `HCU_BASE_IMAGE`, so no
 Docker-in-Docker is involved.
 
+Both jobs add `/opt/hyhal/share/smi` to `PYTHONPATH` so the Python `amdsmi`
+bindings match the `libamd_smi.so` provided by the runner's HyHAL mount.
+
 HCU Megatron and the test datasets are bundled at `/opt/hcu-megatron` and
 `/opt/slime-data`. These are paths inside the container image rather than pod
 mounts. SGLang is loaded from the same image. The model directory is read
