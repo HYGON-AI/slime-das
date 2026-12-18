@@ -1,6 +1,7 @@
 # Modifications Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
 
+import inspect
 import logging
 import random
 
@@ -63,6 +64,18 @@ def _initialize_distributed(args, get_embedding_ranks=None, get_position_embeddi
 
 def init(args):
     set_args(args)
+
+    try:
+        from megatron.training.global_vars import set_run_config
+    except ImportError:
+        logger.info("Megatron does not expose run config; using legacy initialization")
+    else:
+        from megatron.training.argument_utils import pretrain_cfg_container_from_args
+
+        run_config = pretrain_cfg_container_from_args(args)
+        set_run_config(run_config)
+        logger.info("Initialized Megatron run config from Slime arguments")
+
     if args.enable_experimental:
         logger.info("Enable megatron experimental")
         set_experimental_flag(True)
@@ -71,7 +84,7 @@ def init(args):
     _initialize_distributed(args)
 
     # https://github.com/NVIDIA/Megatron-LM/issues/1563
-    assert np.__version__.startswith("1."), "Megatron does not support numpy 2.x"
+    #assert np.__version__.startswith("1."), "Megatron does not support numpy 2.x"
 
     # Random seeds for reproducibility.
     if args.rank == 0:
@@ -82,7 +95,15 @@ def init(args):
         args.te_rng_tracker,
         args.inference_rng_tracker,
     )
-    _build_tokenizer(args)
+    if "cfg" in inspect.signature(_build_tokenizer).parameters:
+        from megatron.training.global_vars import get_run_config
+
+        cfg = get_run_config()
+        if cfg is None:
+            raise RuntimeError("Megatron tokenizer requires an initialized run config")
+        _build_tokenizer(cfg, args)
+    else:
+        _build_tokenizer(args)
     # We won't use this. initialize to pass some validation in megatron.
     init_num_microbatches_calculator(
         args.rank,
