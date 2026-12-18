@@ -17,6 +17,9 @@ export SLIME_ROOT="${SLIME_ROOT:-$(cd -- "${SCRIPT_DIR}/.." && pwd)}"
 export HCU_MEGATRON_ROOT="${HCU_MEGATRON_ROOT:-/opt/hcu-megatron}"
 export DATA_ROOT="${DATA_ROOT:-/opt/slime-data}"
 export MODEL_PATH="${MODEL_PATH:-/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-4B-Thinking-2507}"
+if [[ -z "${MODEL_ARGS_SCRIPT:-}" && "$(basename -- "${MODEL_PATH}")" == "Qwen3-8B" ]]; then
+  export MODEL_ARGS_SCRIPT="${SLIME_ROOT}/scripts/models/qwen3-8B.sh"
+fi
 export SAVE_ROOT="${SAVE_ROOT:-${SLIME_ROOT}/.hcu-core/${SCENARIO}/checkpoints}"
 export LOG_DIR="${LOG_DIR:-${SLIME_ROOT}/.hcu-core/${SCENARIO}/logs}"
 export NODE_IP="${NODE_IP:-127.0.0.1}"
