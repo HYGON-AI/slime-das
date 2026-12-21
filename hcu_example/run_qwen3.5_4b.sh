@@ -15,7 +15,6 @@ RAY_HEAD_ADDRESS="${RAY_HEAD_ADDRESS:-${NODE_IP}:${RAY_PORT}}"
 SUBMIT_MODE="${SUBMIT_MODE:-direct}"
 
 MODEL_PATH="${MODEL_PATH:-/model/qwen3.5/Qwen3.5-4B}"
-TORCH_DIST_PATH="${TORCH_DIST_PATH:-/home/Download/qwen3.5/Qwen3.5-4B_torch_dist}"
 DATA_ROOT="${DATA_ROOT:-/home/Download}"
 SAVE_ROOT="${SAVE_ROOT:-/home/Download/qwen3.5/Qwen3.5-4B_slime_installed}"
 LOG_DIR="${LOG_DIR:-${SCRIPT_DIR}/logs}"
@@ -71,7 +70,6 @@ Options:
 Example:
   cd <path-to-slime-das>
   MODEL_PATH=/model/qwen3.5/Qwen3.5-4B \
-  TORCH_DIST_PATH=/home/Download/qwen3.5/Qwen3.5-4B_torch_dist \
   RAY_HEAD_ADDRESS=127.0.0.1:63888 \
   bash <path-to-slime-das>/hcu_example/run_qwen3.5_4b.sh --node-ip 127.0.0.1
 EOF
@@ -81,7 +79,6 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --node-ip) NODE_IP="$2"; shift 2 ;;
     --model-path) MODEL_PATH="$2"; shift 2 ;;
-    --torch-dist-path) TORCH_DIST_PATH="$2"; shift 2 ;;
     --data-root) DATA_ROOT="$2"; shift 2 ;;
     --save-root) SAVE_ROOT="$2"; shift 2 ;;
     --resume) RESUME=1; shift ;;
@@ -135,8 +132,8 @@ MODEL_ARGS=(
 
 CKPT_ARGS=(
   --hf-checkpoint "${MODEL_PATH}"
-  --load "${TORCH_DIST_PATH}"
-  --ref-load "${TORCH_DIST_PATH}"
+  --load "${MODEL_PATH}"
+  --ref-load "${MODEL_PATH}"
   --save "${SAVE_ROOT}"
   --save-interval 20
 )

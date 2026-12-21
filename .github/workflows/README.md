@@ -25,7 +25,7 @@ variables in the target repository:
 - `HCU_BASE_IMAGE`: image used as the job container for the HCU tests.
 - `CI_MODEL_PATH`: model directory readable inside the pod; it must contain
   `config.json` and `model.safetensors.index.json`. A directory named
-  `Qwen3-8B` selects the Qwen3-8B Megatron arguments for all HCU scenarios.
+  `Qwen3-8B` selects the Qwen3-8B Megatron arguments for tests using the full model.
 
 Environment-specific pod paths belong only in these repository variables;
 the workflow, README, and scripts must not provide cluster-path fallbacks.
@@ -65,6 +65,12 @@ passes only when all of the following succeed:
    visible.
 3. The Ray head becomes available.
 4. The configured Qwen3 model completes rollout and training with exit status zero.
+
+The smoke and `fully-async` tests disable checkpoint writes. The `checkpoint` and
+`checkpoint-extended` scenarios create a two-layer Qwen3 model with the configured
+model's tokenizer inside the job to reduce checkpoint storage. They verify saving,
+resuming, and, in the extended scenario, asynchronous saving and CPU/GPU optimizer
+state compatibility. The other HCU scenarios use the configured model weights.
 
 The workflow runs serially in an isolated environment and must not share model
 outputs or Ray processes with production workloads. Its token has only

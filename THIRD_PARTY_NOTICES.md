@@ -7,7 +7,7 @@ be updated whenever `requirements.txt` or vendored source code changes.
 
 | Component | Source | Version / commit | License | Local use |
 | --- | --- | --- | --- | --- |
-| slime | https://github.com/THUDM/slime | `v0.3.0` / `bf14dc21f9500746447f2572d0692e981c4d2a7e` | Apache-2.0 | Upstream baseline for this repository |
+| slime | https://github.com/THUDM/slime | `v0.3.2` (with local adaptations); tag `3778dbf6d1a533ab478ecf5ddaa11449a47752b2` | Apache-2.0 | Upstream baseline for this repository |
 
 slime-das retains the applicable upstream copyright notices and license terms.
 HYGON modifications are identified in the relevant source files.

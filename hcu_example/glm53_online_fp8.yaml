@@ -1,0 +1,26 @@
+sglang:
+  - name: default
+    num_gpus_per_engine: 8
+    update_weights: true
+    server_groups:
+      - worker_type: regular
+        num_gpus: 8
+        overrides:
+          speculative_algorithm: null
+          sampling_backend: pytorch
+          attention_backend: dsa
+          dsa_prefill_backend: flashmla_sparse
+          dsa_decode_backend: fa3
+          tp_size: 8
+          ep_size: 1
+          pp_size: 1
+          disable_custom_all_reduce: true
+          context_length: 8192
+          chunked_prefill_size: 4096
+          max_running_requests: 8
+          max_total_tokens: 32768
+          max_mamba_cache_size: 128
+          cuda_graph_backend_decode: full
+          cuda_graph_max_bs_decode: 2
+          cuda_graph_bs_decode: [1, 2]
+          cuda_graph_backend_prefill: disabled

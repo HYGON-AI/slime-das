@@ -34,6 +34,16 @@ PIPELINE_MODEL_PARALLEL_SIZE="${PIPELINE_MODEL_PARALLEL_SIZE:-1}"
 CONTEXT_PARALLEL_SIZE="${CONTEXT_PARALLEL_SIZE:-1}"
 EXPERT_MODEL_PARALLEL_SIZE="${EXPERT_MODEL_PARALLEL_SIZE:-4}"
 EXPERT_TENSOR_PARALLEL_SIZE="${EXPERT_TENSOR_PARALLEL_SIZE:-1}"
+DSA_KERNEL_BACKEND="${DSA_KERNEL_BACKEND:-hip}"
+
+# Kept configurable so the GLM-5.2 4-layer smoke wrapper can reuse this
+# launch plumbing while retaining its own HF architecture values.
+MODEL_LABEL="${MODEL_LABEL:-GLM-5}"
+MODEL_TAG="${MODEL_TAG:-glm5}"
+MODEL_NUM_LAYERS="${MODEL_NUM_LAYERS:-4}"
+MODEL_MOE_LAYER_FREQ="${MODEL_MOE_LAYER_FREQ:-[0]*3+[1]*1}"
+MODEL_ROUTED_EXPERTS="${MODEL_ROUTED_EXPERTS:-256}"
+MODEL_ROTARY_BASE="${MODEL_ROTARY_BASE:-1000000}"
 
 NUM_ROLLOUT="${NUM_ROLLOUT:-4}"
 ROLLOUT_BATCH_SIZE="${ROLLOUT_BATCH_SIZE:-1}"
@@ -85,6 +95,7 @@ Common env knobs:
   ACTOR_NUM_GPUS_PER_NODE=4
   TENSOR_MODEL_PARALLEL_SIZE=4
   EXPERT_MODEL_PARALLEL_SIZE=1
+  DSA_KERNEL_BACKEND=hip|tilelang
   ROLLOUT_NUM_GPUS=4
   ROLLOUT_NUM_GPUS_PER_ENGINE=4
   SGLANG_MEM_FRACTION_STATIC=0.75
@@ -106,6 +117,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+case "${DSA_KERNEL_BACKEND}" in
+  hip|tilelang) ;;
+  *) echo "Unsupported DSA_KERNEL_BACKEND=${DSA_KERNEL_BACKEND}; use hip or tilelang." >&2; exit 2 ;;
+esac
+
 for required in \
   "${MODEL_PATH}/config.json" \
   "${DATA_ROOT}/dapo-math-17k/dapo-math-17k.jsonl" \
@@ -113,6 +129,10 @@ for required in \
   "${SCRIPT_DIR}/env.yaml"; do
   [[ -e "${required}" ]] || { echo "Missing required file: ${required}" >&2; exit 1; }
 done
+
+if [[ "${DSA_KERNEL_BACKEND}" == "hip" ]]; then
+  python3 -c 'from hip_dsa import DSA, sparse_attn_forward; assert hasattr(DSA, "indexer_forward_wrapper"); assert hasattr(DSA, "indexer_top_k_wrapper"); assert hasattr(DSA, "sparse_attention_backward_wrapper")'
+fi
 
 curl --fail --silent "http://127.0.0.1:${RAY_DASHBOARD_PORT}/api/version" >/dev/null || {
   echo "Ray dashboard is not available. Run ${SCRIPT_DIR}/start_ray.sh ${NODE_IP} first." >&2
@@ -148,6 +168,22 @@ export ROC_AQL_QUEUE_SIZE="${ROC_AQL_QUEUE_SIZE:-131072}"
 export NCCL_MAX_NCHANNELS="${NCCL_MAX_NCHANNELS:-16}"
 export NCCL_MIN_NCHANNELS="${NCCL_MIN_NCHANNELS:-16}"
 export ALLREDUCE_STREAM_WITH_COMPUTE="${ALLREDUCE_STREAM_WITH_COMPUTE:-1}"
+
+export SLIME_GLM5_INDEXER_BLOCK_N=64
+export SLIME_GLM5_INDEXER_NUM_STAGES=1
+export SLIME_GLM5_INDEXER_THREADS=256
+
+export SLIME_GLM5_SPARSE_MLA_BLOCK_I=16
+export SLIME_GLM5_SPARSE_MLA_NUM_STAGES=1
+export SLIME_GLM5_SPARSE_MLA_THREADS=64
+export SLIME_GLM5_SPARSE_MLA_HEADS_PER_BLOCK=16
+
+export SLIME_GLM5_SPARSE_MLA_BWD_BLOCK_SIZE=16
+export SLIME_GLM5_SPARSE_MLA_BWD_NUM_STAGES=0
+export SLIME_GLM5_SPARSE_MLA_BWD_THREADS=64
+export SLIME_GLM5_SPARSE_MLA_BWD_HEADS_PER_BLOCK=16
+export SLIME_GLM5_SPARSE_MLA_BWD_SPLIT_STORE=4
+
 export SGLANG_USE_LIGHTOP="${SGLANG_USE_LIGHTOP:-1}"
 export SGLANG_USE_FP8_W8A8_MOE="${SGLANG_USE_FP8_W8A8_MOE:-1}"
 
@@ -157,7 +193,7 @@ fi
 
 CKPT_ARGS=(
   --hf-checkpoint "${MODEL_PATH}"
-  --megatron-to-hf-mode bridge
+  #--megatron-to-hf-mode bridge
   --load "${MODEL_PATH}"
   --ref-load "${MODEL_PATH}"
   --save "${SAVE_ROOT}"
@@ -172,12 +208,14 @@ if [[ "${RESUME}" == 1 ]]; then
   CKPT_ARGS+=(--load "${SAVE_ROOT}")
 fi
 
-# GLM-5 4-layer model args. The sliced model keeps the first 3 dense layers and
-# the following 1 MoE layer, matching config moe_layer_freq=[0,0,0,1].
+# 4-layer GLM model args. The default sliced model keeps the first 3 dense
+# layers and the following 1 MoE layer, matching moe_layer_freq=[0,0,0,1].
+# MODEL_* overrides are used by run_glm52_4layer.sh.
 MODEL_ARGS=(
   --spec "slime_plugins.models.glm5.glm5" "get_glm5_spec"
-  --moe-layer-freq "[0]*3+[1]*1"
-  --num-experts 256
+  --dsa-kernel-backend "${DSA_KERNEL_BACKEND}"
+  --moe-layer-freq "${MODEL_MOE_LAYER_FREQ}"
+  --num-experts "${MODEL_ROUTED_EXPERTS}"
   --moe-shared-expert-intermediate-size 2048
   --moe-router-topk 8
   --moe-grouped-gemm
@@ -192,7 +230,7 @@ MODEL_ARGS=(
   --moe-aux-loss-coeff 0
   --moe-router-dtype fp32
   --make-vocab-size-divisible-by 16
-  --num-layers 4
+  --num-layers "${MODEL_NUM_LAYERS}"
   --hidden-size 6144
   --ffn-hidden-size 12288
   --num-attention-heads 64
@@ -206,12 +244,12 @@ MODEL_ARGS=(
   --multi-latent-attention
   --q-lora-rank 2048
   --kv-lora-rank 512
-  --qk-head-dim 256
+  --qk-head-dim 192
   --v-head-dim 256
   --kv-channels 192
   --qk-pos-emb-head-dim 64
   --vocab-size 154880
-  --rotary-base 1000000
+  --rotary-base "${MODEL_ROTARY_BASE}"
   --enable-experimental
   #--allgather-cp
 )
@@ -325,9 +363,9 @@ fi
 mkdir -p "${SAVE_ROOT}" "${LOG_DIR}"
 MODEL_NAME="$(basename "${MODEL_PATH}")"
 TIME_STAMP="$(date '+%Y%m%d-%H%M%S')"
-LOG_FILE="${LOG_DIR}/${MODEL_NAME}-glm5-${SUBMIT_MODE}-node${ACTOR_NUM_NODES}-rollout${ROLLOUT_NUM_GPUS}-${TIME_STAMP}.log"
+LOG_FILE="${LOG_DIR}/${MODEL_NAME}-${MODEL_TAG}-${SUBMIT_MODE}-node${ACTOR_NUM_NODES}-rollout${ROLLOUT_NUM_GPUS}-${TIME_STAMP}.log"
 
-echo "Submitting GLM-5 4-layer job to http://${NODE_IP}:${RAY_DASHBOARD_PORT}"
+echo "Submitting ${MODEL_LABEL} ${MODEL_NUM_LAYERS}-layer job to http://${NODE_IP}:${RAY_DASHBOARD_PORT}"
 echo "Model: ${MODEL_PATH}"
 echo "Data:  ${DATA_ROOT}"
 echo "Save:  ${SAVE_ROOT}"
@@ -337,6 +375,7 @@ echo "Actor nodes: ${ACTOR_NUM_NODES}"
 echo "Actor GPUs per node: ${ACTOR_NUM_GPUS_PER_NODE}"
 echo "Rollout GPUs: ${ROLLOUT_NUM_GPUS}"
 echo "Rollout GPUs per engine: ${ROLLOUT_NUM_GPUS_PER_ENGINE}"
+echo "Training DSA backend: ${DSA_KERNEL_BACKEND}"
 echo "Submit mode: ${SUBMIT_MODE}"
 
 TRAIN_CMD=(
