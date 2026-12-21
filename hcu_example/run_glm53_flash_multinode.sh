@@ -70,7 +70,7 @@ export CUDA_DEVICE_MAX_CONNECTIONS=1 HSA_USE_SVM=0 HSA_FORCE_FINE_GRAIN_PCIE=1
 export HSA_VMEM_POOL_SIZE=102400
 export RAY_EXPERIMENTAL_NOSET_HIP_VISIBLE_DEVICES=1
 export RAY_ACCEL_ENV_VAR_OVERRIDE_ON_ZERO=0
-export USE_DCU_CUSTOM_ALLREDUCE=0 SGLANG_USE_AITER_AR=0 SGLANG_ROCM_USE_AITER_MOE=0
+export USE_HCU_CUSTOM_ALLREDUCE=0 SGLANG_USE_AITER_AR=0 SGLANG_ROCM_USE_AITER_MOE=0
 export SGLANG_USE_LIGHTOP=1 SGLANG_ROCM_USE_AITER_TILELANG_MHC=1
 export SGLANG_OPT_USE_TILELANG_MHC_PRE=1 SGLANG_OPT_USE_TILELANG_MHC_POST=1
 export SGLANG_OPT_DEEPGEMM_HC_PRENORM=0 SGLANG_OPT_SWIGLU_CLAMP_FUSION=0
@@ -181,7 +181,7 @@ PYENV
 )"
 RUNTIME_ENV_JSON="$(python3 - <<'PY'
 import json, os
-prefixes = ('SLIME_GLM5_', 'SLIME_GLM53_', 'HIP_DSA_', 'SGLANG_', 'NCCL_', 'GLOO_', 'UCX_', 'DEEP_EP_', 'RCCL_', 'HSA_', 'HF_', 'TRANSFORMERS_', 'RAY_EXPERIMENTAL_', 'USE_DCU_')
+prefixes = ('SLIME_GLM5_', 'SLIME_GLM53_', 'HIP_DSA_', 'SGLANG_', 'NCCL_', 'GLOO_', 'UCX_', 'DEEP_EP_', 'RCCL_', 'HSA_', 'HF_', 'TRANSFORMERS_', 'RAY_EXPERIMENTAL_', 'USE_HCU_')
 names = {'PYTHONPATH','LD_LIBRARY_PATH','PATH','GLIBC_TUNABLES','CUDA_DEVICE_MAX_CONNECTIONS','OMP_NUM_THREADS','PYTHONUNBUFFERED','TOKENIZERS_PARALLELISM'}
 names.update(("TILELANG_DISABLE_CACHE", "HCU_SLIME_MEGATRON_ADAPTER", "NVTE_USE_HIPBLASLT_GROUPEDGEMM", "DSA_BWD_WORKSPACE"))
 env = {k:v for k,v in os.environ.items() if k in names or k.startswith(prefixes)}
@@ -207,7 +207,7 @@ ray job submit --address="http://127.0.0.1:${DASHBOARD_PORT}" --runtime-env-json
   --seq-length "${SEQ_LENGTH}" --max-position-embeddings "${SEQ_LENGTH}" --use-dynamic-batch-size --max-tokens-per-gpu "${MAX_TOKENS_PER_GPU}" --data-pad-size-multiplier 128 \
   --optimizer adam --lr 1e-6 --lr-decay-style constant --weight-decay 0.1 --start-weight-decay 0.1 --end-weight-decay 0.1 --adam-beta1 0.9 --adam-beta2 0.98 \
   "${SAVE_ARGS[@]}" --freeze-params-name-list 'model.visual.*' --rollout-num-gpus-per-engine "${ROLLOUT_TP}" \
-  --sglang-attention-backend dsa\
+  --sglang-attention-backend dsa --sglang-disable-custom-all-reduce \
   --sglang-linear-attn-backend triton --sglang-fp8-gemm-backend triton --sglang-disable-shared-experts-fusion \
   --sglang-cuda-graph-backend-prefill disabled --sglang-cuda-graph-backend-decode disabled \
   --sglang-mem-fraction-static "${SGLANG_MEM_FRACTION}" --sglang-context-length "${SEQ_LENGTH}" \

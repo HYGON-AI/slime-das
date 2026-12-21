@@ -87,7 +87,7 @@ export PYTHONPATH="${SLIME_ROOT}:${BRIDGE_ROOT}:${HCU_BRIDGE_SRC}:${MEGATRON_BRI
 export PYTHONUNBUFFERED=1 TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=1
 export CUDA_DEVICE_MAX_CONNECTIONS=1 HSA_USE_SVM=0 HSA_FORCE_FINE_GRAIN_PCIE=1
 export RAY_EXPERIMENTAL_NOSET_HIP_VISIBLE_DEVICES=1
-export USE_DCU_CUSTOM_ALLREDUCE=0 SGLANG_USE_AITER_AR=0 SGLANG_ROCM_USE_AITER_MOE=0
+export USE_HCU_CUSTOM_ALLREDUCE=0 SGLANG_USE_AITER_AR=0 SGLANG_ROCM_USE_AITER_MOE=0
 export SGLANG_USE_LIGHTOP=1 SGLANG_ROCM_USE_AITER_TILELANG_MHC=1
 export SGLANG_OPT_USE_TILELANG_MHC_PRE=1 SGLANG_OPT_USE_TILELANG_MHC_POST=1
 export SGLANG_OPT_DEEPGEMM_HC_PRENORM=0 SGLANG_OPT_SWIGLU_CLAMP_FUSION=0
@@ -172,7 +172,7 @@ python3 "${SLIME_ROOT}/train.py" \
   --seq-length "${SEQ_LENGTH}" --max-position-embeddings "${SEQ_LENGTH}" \
   --use-dynamic-batch-size --max-tokens-per-gpu "${MAX_TOKENS_PER_GPU:-512}" --data-pad-size-multiplier 128 \
   "${OPTIMIZER_ARGS[@]}" "${SAVE_ARGS[@]}" --freeze-params-name-list 'model.visual.*' \
-  --rollout-num-gpus-per-engine 8 --sglang-attention-backend dsa \
+  --rollout-num-gpus-per-engine 8 --sglang-attention-backend dsa --sglang-disable-custom-all-reduce \
   --sglang-dsa-prefill-backend flashmla_auto --sglang-dsa-decode-backend flashmla_kv \
   --sglang-linear-attn-backend triton --sglang-disable-shared-experts-fusion \
   --sglang-cuda-graph-backend-prefill disabled --sglang-cuda-graph-backend-decode disabled \
