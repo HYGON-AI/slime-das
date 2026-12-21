@@ -29,11 +29,15 @@ export NUM_GPUS="${NUM_GPUS:-8}"
 source "${SCRIPT_DIR}/common_env.sh"
 
 OUTPUT_ROOT="$(dirname -- "${SAVE_ROOT}")"
+CHECKPOINT_FIXTURE_DIR=""
 cleanup() {
   local status=$?
   trap - EXIT
   bash "${SCRIPT_DIR}/stop_ray.sh" || true
   rm -rf -- "${SAVE_ROOT}" || true
+  if [[ -n "${CHECKPOINT_FIXTURE_DIR}" ]]; then
+    rm -rf -- "${CHECKPOINT_FIXTURE_DIR}" || true
+  fi
   chmod -R a+rX "${LOG_DIR}" 2>/dev/null || true
   if [[ "$(id -u)" == "0" && -n "${HOST_UID:-}" && -n "${HOST_GID:-}" ]]; then
     chown -R "${HOST_UID}:${HOST_GID}" "${OUTPUT_ROOT}" 2>/dev/null || true
@@ -73,6 +77,12 @@ if count < required:
 print(f"ray={ray.__version__} sglang={sglang.__version__} devices={count} first={torch.cuda.get_device_name(0)}")
 PY
 mkdir -p "${SAVE_ROOT}" "${LOG_DIR}"
+if [[ "${SCENARIO}" == "checkpoint" || "${SCENARIO}" == "checkpoint-extended" ]]; then
+  CHECKPOINT_FIXTURE_DIR="$(mktemp -d "${OUTPUT_ROOT}/checkpoint-fixture.XXXXXXXX")"
+  python3 "${SCRIPT_DIR}/prepare_qwen3_checkpoint_ci.py" "${MODEL_PATH}" "${CHECKPOINT_FIXTURE_DIR}"
+  export MODEL_PATH="${CHECKPOINT_FIXTURE_DIR}"
+  export MODEL_ARGS_SCRIPT="${CHECKPOINT_FIXTURE_DIR}/model-args.sh"
+fi
 bash "${SCRIPT_DIR}/start_ray.sh" "${NODE_IP}"
 
 run_checkpoint_roundtrip() {
@@ -136,8 +146,7 @@ run_checkpoint_roundtrip() {
     "${variant}" "${saved_iteration}" "${resumed_iteration}" \
     | tee "${variant_log_dir}/checkpoint-roundtrip.txt"
 
-  # Each roundtrip is roughly 100 GB. Preserve logs and release generated
-  # checkpoint state before the next variant starts.
+  # Preserve logs and release generated checkpoint state before the next variant starts.
   rm -rf -- "${checkpoint_dir}"
 }
 
