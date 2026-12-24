@@ -14,7 +14,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  queue-wheels:
+    uses: ./.github/workflows/hcu-queue-wheels.yml
   hcu-qwen3-4b-smoke:
+    needs: queue-wheels
     name: HCU Qwen3-4B single-node smoke
     # ARC K8s pool: the job template injects four HCU devices, /dev/shm,
     # /opt/hyhal, /public and /ci_public, and the job runs inside the HCU image
@@ -63,12 +66,23 @@ jobs:
           submodules: true
           persist-credentials: false
 
+      - name: Download pinned queue wheels
+        uses: actions/download-artifact@v4
+        with:
+          name: hcu-queue-wheels
+          path: ${{ runner.temp }}/queue-wheels
+
       - name: Prepare the pinned upstream Slime checkout
         shell: bash
         run: |
           set -euo pipefail
           python3 tools/prepare_slime.py apply
           python3 tools/prepare_slime.py check
+          python3 -m pip install --no-index --no-deps --only-binary=:all: \
+            --find-links "$RUNNER_TEMP/queue-wheels" --target "$RUNNER_TEMP/queue-python" straw-queue==0.1.2
+          export PYTHONPATH="$RUNNER_TEMP/queue-python:$PYTHONPATH"
+          python3 -c "from straw.coordinator import Coordinator; from straw.protocol import TaskSpec; from straw.reporting import write_report"
+          echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
 
       - name: Validate configuration
         shell: bash

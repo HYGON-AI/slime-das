@@ -11,3 +11,8 @@ cover fully asynchronous rollout, disaggregated and colocated PPO, checkpoint
 round trips, extended checkpoint and optimizer compatibility, and streaming
 partial rollout. Each job uploads its logs separately. Keep credentials and
 private data out of the test fixtures and logs.
+
+The hosted dependency job verifies the pinned straw-queue wheels for Python
+3.10 and 3.12. Each HCU pod imports the matching wheel from an isolated job
+directory before starting Ray. This keeps the image's PyTorch installation
+intact and does not require PyPI access from the HCU pool.

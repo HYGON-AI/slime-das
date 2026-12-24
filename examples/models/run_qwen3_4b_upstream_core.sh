@@ -174,7 +174,6 @@ mkdir -p "${SAVE_ROOT}" "${LOG_DIR}"
 
 CKPT_ARGS=(
   --hf-checkpoint "${MODEL_PATH}"
-  --megatron-to-hf-mode bridge
   --ref-load "${MODEL_PATH}"
 )
 
