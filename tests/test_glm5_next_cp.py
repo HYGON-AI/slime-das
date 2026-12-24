@@ -10,14 +10,14 @@ import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
 
-from slime_plugins.models.glm5_next.attention import KimiDeltaAttention, NopeDSAttention
-from slime_plugins.models.glm5_next.model import Glm5NextModel
+from hcu_slime.models.glm5_next.attention import KimiDeltaAttention, NopeDSAttention
+from hcu_slime.models.glm5_next.model import Glm5NextModel
 
 NUM_GPUS = 4
 
 
 def test_cp_requires_contiguous_allgather_layout(monkeypatch):
-    from slime_plugins.models.glm5_next import glm5_next
+    from hcu_slime.models.glm5_next import glm5_next
 
     monkeypatch.setattr(glm5_next, "load_hf_config", lambda *args, **kwargs: SimpleNamespace(text_config=None))
     args = SimpleNamespace(hf_checkpoint="unused", allgather_cp=False)

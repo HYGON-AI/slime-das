@@ -1,0 +1,4 @@
+hcu_slime/overrides/** text eol=lf
+examples/**/*.sh text eol=lf
+scripts/build-docker-image.sh text eol=lf
+image-rebuild/rebuild.sh text eol=lf

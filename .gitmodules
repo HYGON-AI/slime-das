@@ -1,0 +1,9 @@
+[submodule "3rdparty/slime"]
+	path = 3rdparty/slime
+	url = https://github.com/THUDM/slime.git
+[submodule "3rdparty/Megatron-LM-das"]
+	path = 3rdparty/Megatron-LM-das
+	url = https://github.com/HYGON-AI/Megatron-LM-das.git
+[submodule "3rdparty/Megatron-bridge-das"]
+	path = 3rdparty/Megatron-bridge-das
+	url = https://github.com/HYGON-AI/Megatron-bridge-das.git

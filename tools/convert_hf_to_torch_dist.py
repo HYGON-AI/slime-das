@@ -1,7 +1,3 @@
-# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
-# SPDX-License-Identifier: Apache-2.0
-# Modified by Hygon Information Technology Co., Ltd., 2026.
-
 import gc
 import importlib.util
 import os
@@ -9,6 +5,11 @@ import shutil
 
 import torch
 import torch.distributed as dist
+
+from hcu_slime.adaptor import load_megatron_adaptor
+
+load_megatron_adaptor()
+
 from megatron.core.enums import ModelType
 from megatron.training.arguments import parse_args, validate_args
 from megatron.training.checkpointing import get_checkpoint_name, get_checkpoint_tracker_filename, save_checkpoint
@@ -25,6 +26,9 @@ from slime.utils.memory_utils import print_memory
 
 def add_convertion_args(parser):
     """Add conversion arguments to the parser"""
+    for flag in ("--use-gated-attention", "--attention-output-gate", "--post-self-attn-layernorm", "--post-mlp-layernorm"):
+        if flag not in parser._option_string_actions:
+            parser.add_argument(flag, action="store_true")
     parser.add_argument("--hf-checkpoint", type=str, required=True, help="HuggingFace model path")
     parser.add_argument(
         "--custom-model-provider-path",
@@ -32,19 +36,7 @@ def add_convertion_args(parser):
         default=None,
         help="Path to a custom model provider function.",
     )
-        # Qwen3.5 / Qwen3-Next args. Some Megatron versions do not register them.
-    try:
-        parser.add_argument("--use-gated-attention", action="store_true")
-    except Exception:
-        pass
-
-    try:
-        parser.add_argument("--attention-output-gate", action="store_true")
-    except Exception:
-        pass
-    
     parser.add_argument("--allgather-cp", action="store_true", default=False)
-
     try:
         parser.add_argument("--padded-vocab-size", type=int, default=None)
     except Exception:
@@ -132,7 +124,7 @@ def main():
 
     # if using AMD gpus, we have to do the conversion in cpu
     if hasattr(torch.version, "hip") and torch.version.hip is not None:
-        assert args.use_cpu_initialization, "HCU GPU requires --use_cpu_initialization=True"
+        assert args.use_cpu_initialization, "AMD GPU requires --use_cpu_initialization=True"
 
     model = get_model(get_model_provider_func(args), ModelType.encoder_or_decoder, wrap_with_ddp=False)
 

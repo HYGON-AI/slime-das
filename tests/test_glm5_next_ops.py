@@ -3,8 +3,8 @@ import json
 import pytest
 import torch
 
-from slime.utils.model_config import sglang_model_config_overrides
-from slime_plugins.models.glm5_next.ops import mhc_post, mhc_pre, pooled_indexer_topk
+from hcu_slime.model_config import sglang_model_config_overrides
+from hcu_slime.models.glm5_next.ops import mhc_post, mhc_pre, pooled_indexer_topk
 
 NUM_GPUS = 0
 

@@ -4,41 +4,18 @@
 name: Upstream Core Tests (HCU)
 
 on:
-  # Label-triggered: a maintainer adding `run-ci` starts the HCU upstream core
-  # scenarios. Opening, pushing, reopening or marking the PR ready for review
-  # no longer does.
-  pull_request_target:
-    types: [labeled]
-    branches:
-      - main
-    paths:
-      - "slime/**"
-      - "slime_plugins/**"
-      - "hcu_example/**"
-      - "scripts/**"
-      - "train.py"
-      - "train_async.py"
-      - "requirements.txt"
-      - "setup.py"
-      - ".github/workflows/upstream-core-hcu.yml"
-      - ".github/workflows/README.md"
   workflow_dispatch:
-
-concurrency:
-  # Unrelated label events get a throwaway group: they skip every job and must
-  # not cancel or queue behind the HCU run they share a PR with.
-  group: upstream-core-hcu-${{ github.event.pull_request.number || github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'run-ci' && github.run_id || 'checks' }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: upstream-core-hcu-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   upstream-core:
     name: HCU upstream core (${{ matrix.scenario }})
-    # HCU CI runs only when `run-ci` is added (the workflow accepts no other
-    # PR event); draft pull requests are still skipped.
-    if: github.event_name != 'pull_request_target' || (github.event.label.name == 'run-ci' && github.event.pull_request.draft == false)
     # ARC K8s pool: the job template injects four HCU devices, /dev/shm,
     # /opt/hyhal, /public and /ci_public, and the job runs inside the HCU image
     # (no docker-in-job).
@@ -63,6 +40,7 @@ jobs:
       PYTHONPATH: /opt/hyhal/share/smi
       SLIME_ROOT: ${{ github.workspace }}
       HCU_MEGATRON_ROOT: /opt/hcu-megatron
+      HCU_MEGATRON_BRIDGE_ROOT: /opt/hcu-megatron
       DATA_ROOT: /opt/slime-data
       # The model directory is read directly from the pod mount, not bind-mounted
       # from a host path the way the old docker launcher did.
@@ -84,12 +62,18 @@ jobs:
       XDG_CACHE_HOME: /tmp/slime-hcu-cache
 
     steps:
-      - name: Check out pull request merge commit
+      - name: Check out the selected revision
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          submodules: true
           persist-credentials: false
-          allow-unsafe-pr-checkout: true
+
+      - name: Prepare the pinned upstream Slime checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare_slime.py apply
+          python3 tools/prepare_slime.py check
 
       - name: Validate configuration
         shell: bash
@@ -101,6 +85,7 @@ jobs:
               exit 2
             }
           done
+          echo "::add-mask::${CI_MODEL_PATH}"
           test -f "${CI_MODEL_PATH}/config.json" || {
             echo "::error::Model config is not readable: ${CI_MODEL_PATH}/config.json"
             exit 2
@@ -109,7 +94,7 @@ jobs:
 
       - name: Run HCU scenario
         shell: bash
-        run: bash hcu_example/run_hcu_ci.sh "${{ matrix.scenario }}"
+        run: bash examples/run_hcu_ci.sh "${{ matrix.scenario }}"
 
       - name: Upload HCU core logs
         if: always()

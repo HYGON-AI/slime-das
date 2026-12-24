@@ -16,6 +16,8 @@ PROMPT_DATA="${PROMPT_DATA:-${BASE_DIR}/dapo-math-17k/dapo-math-17k.jsonl}"
 RUN_DIR="${RUN_DIR:-${REPO_ROOT}/local/glm53/$(date -u +%Y%m%dT%H%M%SZ)}"
 mkdir -p "${RUN_DIR}"
 export REPO_ROOT HF_CHECKPOINT
+python3 "${REPO_ROOT}/tools/prepare_slime.py" check
+export PYTHONPATH="${REPO_ROOT}/3rdparty/slime:${REPO_ROOT}:${MEGATRON_PATH:-/root/Megatron-LM}${PYTHONPATH:+:${PYTHONPATH}}"
 # Let NCCL/Gloo choose their interfaces unless the cluster needs an override.
 export SOCKET_IFNAME="${SOCKET_IFNAME:-}"
 export MEGATRON_PATH="${MEGATRON_PATH:-/root/Megatron-LM}"
@@ -23,7 +25,7 @@ export MEGATRON_PATH="${MEGATRON_PATH:-/root/Megatron-LM}"
 RUNTIME_ENV_JSON="$(python - <<'PY'
 import json, os
 env = {
-    'PYTHONPATH': os.environ['REPO_ROOT'] + ':' + os.environ['MEGATRON_PATH'],
+    'PYTHONPATH': os.environ['PYTHONPATH'],
     'PYTHONUNBUFFERED': '1', 'OMP_NUM_THREADS': '4',
     'CUDA_DEVICE_MAX_CONNECTIONS': '1',
     'NCCL_IB_TIMEOUT': '22', 'NCCL_IB_QPS_PER_CONNECTION': '2',
@@ -69,7 +71,6 @@ ray job submit --address="${RAY_DASHBOARD:-http://127.0.0.1:8265}" \
     --actor-num-nodes 8 --actor-num-gpus-per-node 8 --colocate \
     "${MODEL_ARGS[@]}" \
     --hf-checkpoint "${HF_CHECKPOINT}" --load "${HF_CHECKPOINT}" \
-    --megatron-to-hf-mode raw \
     --prompt-data "${PROMPT_DATA}" --input-key prompt --label-key label --apply-chat-template \
     --rm-type "${RM_TYPE:-deepscaler}" \
     --num-rollout "${NUM_ROLLOUT:-3}" --rollout-batch-size 16 --n-samples-per-prompt 8 \

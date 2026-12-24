@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -27,24 +29,26 @@ jobs:
           test -f LICENSE
           test -f NOTICE
           test -f requirements.txt
-          test -f hcu_example/user_guide.md
+          test -f docs/user_guide.md
 
       - name: Check Python syntax
         run: |
-          python -m compileall -q slime slime_plugins
+          python tools/prepare_slime.py apply
+          python tools/prepare_slime.py check
+          python -m compileall -q hcu_slime tools examples 3rdparty/slime/slime 3rdparty/slime/slime_plugins
 
       - name: Check HCU shell scripts
         run: |
-          find hcu_example -name "*.sh" -print0 | xargs -0 -r bash -n
+          find examples -name "*.sh" -print0 | xargs -0 -r -n 1 bash -n
 
       - name: Check documentation references
         run: |
-          grep -q 'hcu_example/user_guide.md' README.md
-          grep -q 'https://github.com/HYGON-AI/slime-das.git' hcu_example/user_guide.md
+          grep -q 'docs/user_guide.md' README.md
+          grep -q 'https://github.com/HYGON-AI/slime-das.git' docs/user_guide.md
 
       - name: Check forbidden public markers
         run: |
-          if grep -RInE '#[[:space:]]*nhb|#nhb|42\.228\.13\.241|jenkins/model_test_env' README.md hcu_example; then
-            echo "Found a forbidden marker or internal image address."
+          if git grep -IlE '#[[:space:]]*nhb|([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+/[^ ]+@sha256:|jenkins/model_test_env|/public[0-9]*/home/' -- README.md Dockerfile scripts examples docs hcu_slime; then
+            echo "Found a forbidden marker or internal path."
             exit 1
           fi

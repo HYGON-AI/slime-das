@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        提问前请先阅读 [HCU 用户指南](https://github.com/HYGON-AI/slime-das/blob/main/hcu_example/user_guide.md) 和 README。
+        提问前请先阅读 [HCU 用户指南](https://github.com/HYGON-AI/slime-das/blob/v0.4.0/docs/user_guide.md) 和 README。
 
   - type: textarea
     id: question

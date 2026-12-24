@@ -1,6 +1,6 @@
 # slime-das
 
-slime-das 是基于 [THUDM/slime](https://github.com/THUDM/slime) v0.3.2 的 HCU 平台适配版本，用于基于 Megatron-LM 和 SGLang 的大规模强化学习训练。
+slime-das v0.4.0 基于固定提交的 [THUDM/slime](https://github.com/THUDM/slime)，用于在 HCU 平台上通过 Megatron-LM 和 SGLang 进行大规模强化学习训练。
 
 ## 特性
 
@@ -10,14 +10,16 @@ slime-das 是基于 [THUDM/slime](https://github.com/THUDM/slime) v0.3.2 的 HCU
 - 支持 Megatron-LM Actor 训练
 - 支持通过 Megatron-Bridge 加载 HuggingFace 模型权重
 - 提供 Qwen、GLM 和 DeepSeek 模型训练示例
-- 支持 GLM-5.3 Flash 训练、FP8 和多节点运行
 
 ## 目录结构
 
 ```text
 slime-das/
-├── hcu_example/             # HCU 示例、环境配置和启动脚本
-├── slime/                   # slime 上游源码及 HCU 平台适配
+├── examples/                # HCU 启动脚本、环境配置和其他训练示例
+├── 3rdparty/slime/          # THUDM/slime 上游固定提交（e3b669fd）
+├── 3rdparty/Megatron-LM-das/     # 7f5fedf4，训练使用 Core 0.19.2（4b4acac9）
+├── 3rdparty/Megatron-bridge-das/ # b220d60b，Bridge（51885cf1）及其 Megatron-LM（cd4afffa）
+├── hcu_slime/               # 海光适配和覆盖模块
 ├── requirements.txt         # 项目直接 Python 依赖
 ├── LICENSE                  # Apache License 2.0
 └── README.md
@@ -28,14 +30,16 @@ slime-das/
 - Linux
 - Python 3.10 或更高版本
 - 已完成 HCU 驱动和运行时环境配置
-- 已安装 HCU 版本的 PyTorch、SGLang、Megatron-LM 和 Megatron-Bridge
+- 已安装 HCU 版本的 PyTorch、SGLang 和所需原生算子
 
-> HCU 设备运行时、PyTorch、SGLang 和 Megatron-LM 等底层组件由 HCU 基础镜像或软件栈提供，不包含在 `requirements.txt` 中。
+> HCU 设备运行时、PyTorch、SGLang 和原生算子由 HCU 基础镜像或软件栈提供，不包含在 `requirements.txt` 中。
+
+自行构建 Multi-Agent 或 Coding Agent 镜像，请参阅 [HCU 镜像构建指南](docs/docker_images/README.md)。
 
 ## 安装
 
 ```bash
-git clone https://github.com/HYGON-AI/slime-das.git
+git clone --branch v0.4.0 --recurse-submodules https://github.com/HYGON-AI/slime-das.git
 cd slime-das
 
 python -m pip install -r requirements.txt
@@ -43,47 +47,49 @@ python -m pip install -r requirements.txt
 
 ## 配置外部组件路径
 
-请根据实际环境设置外部组件路径：
+默认使用仓库固定的 Megatron 子模块，并沿用环境中安装的 SGLang。在仓库根目录运行以下命令可清除环境中预设的源码路径：
 
 ```bash
 export SLIME_ROOT="$(pwd)"
-export MEGATRON_BRIDGE_ROOT=<path-to-megatron-bridge>
-export MEGATRON_LM_ROOT=<path-to-megatron-lm>
-export SGLANG_ROOT=<path-to-sglang>
+unset HCU_MEGATRON_ROOT HCU_MEGATRON_BRIDGE_ROOT MEGATRON_LM_ROOT MEGATRON_BRIDGE_ROOT SGLANG_ROOT
 ```
 
-也可以在 `hcu_example/common_env.sh` 中设置默认值。
+如需联调其他 checkout，可显式设置上述变量。
 
 ## 快速开始
 
-以下示例启动 Qwen3-4B 训练：
+以下示例在单台 8 卡 HCU 节点启动 Qwen3-4B 训练。在仓库根目录执行，将 `<head-node-ip>` 替换成 Ray head 节点的 IP。
 
 ```bash
-cd hcu_example
-source common_env.sh
-
-MODEL_PATH=<path-to-model> \
-DATA_ROOT=<path-to-data-root> \
-SAVE_ROOT=<path-to-checkpoint-output> \
-NODE_IP=<head-node-ip> \
-SUBMIT_MODE=direct \
-bash run_qwen3_4b.sh
+NUM_GPUS=8 bash examples/utils/start_ray.sh "<head-node-ip>"
 ```
 
-完整的环境配置、单机和多节点流程请参阅 [HCU 用户指南](hcu_example/user_guide.md)。
+运行训练命令前，请将尖括号中的模型、数据和检查点输出路径替换成容器内的实际路径，并填入上一步使用的节点 IP。
+
+```bash
+MODEL_PATH="<path-to-model>" \
+DATA_ROOT="<path-to-data-root>" \
+SAVE_ROOT="<path-to-checkpoint-output>" \
+SUBMIT_MODE=direct \
+bash examples/models/run_qwen3_4b.sh --node-ip "<head-node-ip>"
+```
+
+完整的环境配置、单机和多节点流程请参阅 [HCU 用户指南](docs/user_guide.md)。其他示例见 [示例索引](examples/README.md)。
 
 ## 支持模型
 
-| 模型 | 训练流程 | 示例脚本 |
-| --- | --- | --- |
-| Qwen3-4B | 标准训练 | `hcu_example/run_qwen3_4b.sh` |
-| Qwen3-4B | 全异步 rollout 训练 | `hcu_example/run_qwen3_4b_fully_async.sh` |
-| Qwen3.5-4B | 训练示例 | `hcu_example/run_qwen3.5_4b.sh` |
-| GLM-4.6（4 层） | 功能验证示例 | `hcu_example/run_glm4.6_4layer.sh` |
-| GLM-5（4 层） | 功能验证示例 | `hcu_example/run_glm5_4layer.sh` |
-| GLM-5.3 Flash | 训练和多节点示例 | `hcu_example/run_glm53_flash_8gpu.sh`、`hcu_example/run_glm53_flash_multinode.sh` |
-| DeepSeek-R1（4 层） | 功能验证示例 | `hcu_example/run_deepseek_r1_4layer.sh` |
-| DeepSeek-R1-Distill-Llama-70B（4 层） | 功能验证示例 | `hcu_example/run_deepseek_r1_distill_llama_70b_4layer.sh` |
+| 模型                                 | 实测范围           | 示例脚本                                                                       |
+| ---------------------------------- | -------------- | -------------------------------------------------------------------------- |
+| Qwen3-4B                           | 标准训练           | `examples/models/run_qwen3_4b.sh`                                                 |
+| Qwen3-4B                           | 全异步 rollout 训练 | `examples/models/run_qwen3_4b_fully_async.sh`                                     |
+| Qwen3.5-4B                         | 标准训练           | `examples/models/run_qwen3.5_4b.sh`                                               |
+| Qwen3.8-27B                        | 标准训练           | `examples/models/run_qwen3.8_27b.sh`                                              |
+| GLM-4.6（4 层）                       | 功能验证示例         | `examples/models/run_glm4.6_4layer.sh`                                            |
+| GLM-5（4 层）                         | 功能验证示例         | `examples/models/run_glm5_4layer.sh`                                              |
+| GLM-5.2（4 层、64 专家）                 | 功能验证示例         | `examples/models/run_glm52_4layer.sh`                                             |
+| GLM-5.3 Flash                      | 功能验证示例         | `examples/models/run_glm53_flash_8gpu.sh`、`examples/models/run_glm53_flash_multinode.sh` |
+| DeepSeek-R1（4 层）                   | 功能验证示例         | `examples/models/run_deepseek_r1_4layer.sh`                                       |
+| DeepSeek-R1-Distill-Llama-70B（4 层） | 功能验证示例         | `examples/models/run_deepseek_r1_distill_llama_70b_4layer.sh`                     |
 
 ## 依赖说明
 
@@ -100,9 +106,7 @@ bash run_qwen3_4b.sh
 slime-das 基于 [THUDM/slime](https://github.com/THUDM/slime) 进行 HCU 平台适配开发。
 
 - 上游仓库：https://github.com/THUDM/slime
-- 上游分支：`main`
-- 上游版本：`v0.3.2`（包含 HCU 适配及后续修改）
-- 上游 v0.3.2 标签 Commit：`3778dbf6d1a533ab478ecf5ddaa11449a47752b2`
+- 子模块固定提交：`e3b669fd1919b12e9c30749cbb11becfd6a271ce`
 - 上游许可证：`Apache-2.0`
 
 Modified by Hygon Information Technology Co., Ltd., 2026.

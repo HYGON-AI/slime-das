@@ -1,9 +1,11 @@
+from argparse import ArgumentParser
 from types import SimpleNamespace
 
 import pytest
 import torch
 
-from slime_plugins.models.glm5.ops import hip_dsa
+from hcu_slime.adaptor import GLM_DSA_SPEC, add_glm_hip_dsa_argument, select_glm_hip_dsa
+from hcu_slime.models.glm5 import hip_dsa
 
 NUM_GPUS = 0
 
@@ -12,6 +14,18 @@ def _config(**kwargs):
     values = {"dsa_kernel_backend": "hip", "context_parallel_size": 1}
     values.update(kwargs)
     return SimpleNamespace(**values)
+
+
+@pytest.mark.parametrize("backend", ["hip", "tilelang", "none"])
+def test_glm_dsa_argument_keeps_hip_out_of_megatron_core_config(backend):
+    parser = ArgumentParser()
+    parser.add_argument("--dsa-kernel-backend", choices=("none", "tilelang", "cudnn"), default="none")
+    args = add_glm_hip_dsa_argument(parser).parse_args(["--dsa-kernel-backend", backend])
+    args.spec = list(GLM_DSA_SPEC)
+    args.context_parallel_size = 1
+    select_glm_hip_dsa(args)
+    assert args.dsa_kernel_backend == ("none" if backend == "hip" else backend)
+    assert hip_dsa.use_hip_dsa(args) == (backend == "hip")
 
 
 def test_hip_dsa_indexer_calls_package_interfaces(monkeypatch):

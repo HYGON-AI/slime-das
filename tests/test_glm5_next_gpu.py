@@ -8,9 +8,9 @@ import torch
 from transformers.models.glm_ocr.configuration_glm_ocr import GlmOcrVisionConfig
 from transformers.models.glm_ocr.modeling_glm_ocr import GlmOcrVisionPatchEmbed
 
-from slime_plugins.models.glm5_next.attention import KimiDeltaAttention
-from slime_plugins.models.glm5_next.ops import ClampedSwiGLU
-from slime_plugins.models.glm5_next.vision import Glm5NextPatchEmbed
+from hcu_slime.models.glm5_next.attention import KimiDeltaAttention
+from hcu_slime.models.glm5_next.ops import ClampedSwiGLU
+from hcu_slime.models.glm5_next.vision import Glm5NextPatchEmbed
 
 NUM_GPUS = 1
 pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")

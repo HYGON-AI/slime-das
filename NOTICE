@@ -18,7 +18,7 @@ This product is derived from and contains modifications to:
 
   slime
   Source:   https://github.com/THUDM/slime
-  Baseline: v0.3.0
+  Baseline: v0.4.0 (0b0c277d5b4cc66efc3b6db269e2e5184e8f3b1e)
   License:  Apache License, Version 2.0
 
 The original copyright notices and license terms in upstream source files are
@@ -33,11 +33,3 @@ Third-party dependencies
 Third-party dependencies are installed separately and are governed by their
 own license terms. Refer to each dependency's distribution and license files
 for details.
-
-Additional upstream baseline for the v0.3.2 integration
-
-  slime
-  Source:   https://github.com/THUDM/slime
-  Baseline: v0.3.2 (with local adaptations)
-  Commit:   3778dbf6d1a533ab478ecf5ddaa11449a47752b2
-  License:  Apache License, Version 2.0

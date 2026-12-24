@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 NUM_GPUS = 0
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def load_arguments_module(monkeypatch):
@@ -15,7 +16,7 @@ def load_arguments_module(monkeypatch):
     arguments_mod = types.ModuleType("megatron.training.arguments")
     tokenizer_pkg_mod = types.ModuleType("megatron.training.tokenizer")
     tokenizer_mod = types.ModuleType("megatron.training.tokenizer.tokenizer")
-    model_config_mod = types.ModuleType("slime.utils.model_config")
+    model_config_mod = types.ModuleType("hcu_slime.model_config")
 
     arguments_mod.parse_args = lambda *args, **kwargs: None
     arguments_mod.validate_args = lambda args: args
@@ -27,9 +28,9 @@ def load_arguments_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "megatron.training.arguments", arguments_mod)
     monkeypatch.setitem(sys.modules, "megatron.training.tokenizer", tokenizer_pkg_mod)
     monkeypatch.setitem(sys.modules, "megatron.training.tokenizer.tokenizer", tokenizer_mod)
-    monkeypatch.setitem(sys.modules, "slime.utils.model_config", model_config_mod)
+    monkeypatch.setitem(sys.modules, "hcu_slime.model_config", model_config_mod)
 
-    module_path = Path(__file__).resolve().parents[1] / "slime" / "backends" / "megatron_utils" / "arguments.py"
+    module_path = REPO_ROOT / "hcu_slime/overrides/slime/backends/megatron_utils/arguments.py"
     module_name = "test_megatron_argument_validation_module"
     sys.modules.pop(module_name, None)
     spec = importlib.util.spec_from_file_location(module_name, module_path)
@@ -58,7 +59,7 @@ def load_slime_arguments_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "slime.backends.sglang_utils.external", sglang_external_mod)
     monkeypatch.setitem(sys.modules, "slime.observability.logging_utils", logging_utils_mod)
 
-    module_path = Path(__file__).resolve().parents[1] / "slime" / "utils" / "arguments.py"
+    module_path = REPO_ROOT / "3rdparty/slime/slime/utils/arguments.py"
     module_name = "test_slime_argument_validation_module"
     sys.modules.pop(module_name, None)
     spec = importlib.util.spec_from_file_location(module_name, module_path)
@@ -221,6 +222,11 @@ def make_slime_validate_args(**overrides):
         save_debug_train_data=None,
         load_debug_rollout_data=None,
         rollout_external_engine_addrs=None,
+        rollout_data_transport="object-store",
+        data_source_path=None,
+        rollout_queue_lease_seconds=120,
+        rollout_queue_segment_mib=None,
+        rollout_io_concurrency=1,
         debug_train_only=False,
         actor_num_gpus_per_node=8,
         actor_num_nodes=1,
@@ -259,6 +265,7 @@ def make_slime_validate_args(**overrides):
         update_weight_local_checkpoint_dir=None,
         update_weight_mode="full",
         rollout_temperature=1.0,
+        flush_cache_interval=1,
     )
     values.update(overrides)
     return types.SimpleNamespace(**values)
@@ -269,8 +276,7 @@ def test_slime_validate_args_preserves_explicit_start_rollout_id(monkeypatch):
     """``--start-rollout-id`` is only a fallback when the user did not set it."""
     module = load_slime_arguments_module(monkeypatch)
     args = make_slime_validate_args(start_rollout_id=100)
-
-    module.slime_validate_args(args)
+    args, _ = module.slime_validate_args(args)
 
     assert args.start_rollout_id == 100
 
@@ -279,8 +285,7 @@ def test_slime_validate_args_preserves_explicit_start_rollout_id(monkeypatch):
 def test_slime_validate_args_defaults_start_rollout_id_to_zero(monkeypatch):
     module = load_slime_arguments_module(monkeypatch)
     args = make_slime_validate_args(start_rollout_id=None)
-
-    module.slime_validate_args(args)
+    args, _ = module.slime_validate_args(args)
 
     assert args.start_rollout_id == 0
 
@@ -311,8 +316,7 @@ def test_slime_validate_args_rejects_non_positive_rollout_temperature(monkeypatc
 def test_slime_validate_args_preserves_zero_rollout_gpus_under_colocate(monkeypatch):
     module = load_slime_arguments_module(monkeypatch)
     args = make_slime_validate_args(colocate=True, rollout_num_gpus=0)
-
-    module.slime_validate_args(args)
+    args, _ = module.slime_validate_args(args)
 
     assert args.rollout_num_gpus == 0
     assert args.offload_train is True
@@ -328,8 +332,7 @@ def test_slime_validate_args_preserves_larger_rollout_gpus_under_colocate(monkey
         actor_num_nodes=1,
         rollout_num_gpus=12,
     )
-
-    module.slime_validate_args(args)
+    args, _ = module.slime_validate_args(args)
 
     assert args.rollout_num_gpus == 12
     assert args.offload_train is True
@@ -340,8 +343,7 @@ def test_slime_validate_args_preserves_larger_rollout_gpus_under_colocate(monkey
 def test_slime_validate_args_preserves_zero_rollout_gpus_without_colocate(monkeypatch):
     module = load_slime_arguments_module(monkeypatch)
     args = make_slime_validate_args(colocate=False, rollout_num_gpus=0)
-
-    module.slime_validate_args(args)
+    args, _ = module.slime_validate_args(args)
 
     assert args.rollout_num_gpus == 0
     assert args.actor_num_gpus_per_node == 8
