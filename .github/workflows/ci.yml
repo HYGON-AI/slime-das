@@ -37,6 +37,9 @@ jobs:
           python tools/prepare_slime.py check
           python -m compileall -q hcu_slime tools examples 3rdparty/slime/slime 3rdparty/slime/slime_plugins
 
+      - name: Check Ray worker argument compatibility
+        run: python -m unittest discover -s tests -p test_ray_adaptor_args.py
+
       - name: Check HCU shell scripts
         run: |
           find examples -name "*.sh" -print0 | xargs -0 -r -n 1 bash -n

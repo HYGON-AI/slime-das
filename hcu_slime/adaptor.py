@@ -1,7 +1,24 @@
 import logging
 import os
+import sys
 
 GLM_DSA_SPEC = ("slime_plugins.models.glm5.glm5", "get_glm5_spec")
+
+
+def _exclude_ray_worker_fields():
+    # Legacy HCU adapters promote unknown CLI tokens to TransformerConfig
+    # fields. Ray starts workers with --name=value arguments, including
+    # --node-ip-address=..., which are not valid dataclass field names.
+    argv = sys.argv[1:]
+    if not any(arg.startswith("--node-ip-address=") for arg in argv):
+        return
+    module = sys.modules.get("hcu_megatron.training.arguments")
+    if not hasattr(module, "parser_unknown_args"):
+        return
+    fields = vars(module.get_adaptor_args())
+    for arg in argv:
+        if arg.startswith("--") and "=" in arg:
+            fields.pop(arg[2:].replace("-", "_"), None)
 
 
 def load_megatron_adaptor():
@@ -14,6 +31,8 @@ def load_megatron_adaptor():
         return
     try:
         from hcu_megatron import megatron_adaptor
+
+        _exclude_ray_worker_fields()
     except ModuleNotFoundError as error:
         if error.name != "hcu_megatron":
             raise
