@@ -106,6 +106,32 @@ jobs:
           }
           python3 -c 'import os, torch; count = torch.cuda.device_count(); print(f"devices={count}"); assert count >= int(os.environ["NUM_GPUS"])'
 
+      - name: Identify PPO training offload runtime
+        if: startsWith(matrix.scenario, 'ppo-')
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from importlib import metadata, util
+          from pathlib import Path
+          import subprocess
+
+          spec = util.find_spec("torch_memory_saver")
+          if spec is None:
+              print("Optional torch-memory-saver not installed")
+          else:
+              print("torch-memory-saver", metadata.version("torch-memory-saver"))
+              root = Path(spec.origin).resolve().parents[1]
+              # Match the upstream Ray actor's LD_PRELOAD selection order.
+              for suffix in ("_cu13", "_cu12", ""):
+                  lib = root / f"torch_memory_saver_hook_mode_preload{suffix}.abi3.so"
+                  if lib.is_file():
+                      print("Training offload hook:", lib.name)
+                      for line in subprocess.check_output(["ldd", str(lib)], text=True).splitlines():
+                          if any(k in line for k in ("libcuda", "libgalaxyhip", "libamdhip", "not found")):
+                              print(line.split()[0], "missing" if "not found" in line else "resolved")
+                      break
+          PY
+
       - name: Run HCU scenario
         shell: bash
         run: bash examples/run_hcu_ci.sh "${{ matrix.scenario }}"
