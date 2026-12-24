@@ -179,7 +179,8 @@ python3 "${SLIME_ROOT}/train.py" \
   --sglang-mem-fraction-static "${SGLANG_MEM_FRACTION}" --sglang-context-length "${SEQ_LENGTH}" \
   --sglang-max-running-requests 4 --sglang-max-mamba-cache-size 8 --sglang-watchdog-timeout 3600 \
   --attention-dropout 0 --hidden-dropout 0 --bf16 --accumulate-allreduce-grads-in-fp32 --rotary-base 10000 \
-  --attention-softmax-in-fp32 --no-gradient-accumulation-fusion --distributed-timeout-minutes 60 --update-weight-buffer-size 1073741824 \
+  --attention-softmax-in-fp32 --no-gradient-accumulation-fusion --distributed-timeout-minutes 60 \
+  --update-weight-buffer-size "${UPDATE_WEIGHT_BUFFER_SIZE:-1073741824}" \
   --no-offload-train --no-offload-rollout \
     --sglang-fp8-gemm-backend triton \
      --train-env-vars '{"FLA_TILELANG":"0"}' \

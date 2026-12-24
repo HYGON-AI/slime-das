@@ -213,7 +213,8 @@ ray job submit --address="http://127.0.0.1:${DASHBOARD_PORT}" --runtime-env-json
   --sglang-mem-fraction-static "${SGLANG_MEM_FRACTION}" --sglang-context-length "${SEQ_LENGTH}" \
   --sglang-max-running-requests 4 --sglang-max-mamba-cache-size 24 --sglang-watchdog-timeout 3600 \
   --attention-dropout 0 --hidden-dropout 0 --bf16 --accumulate-allreduce-grads-in-fp32 --rotary-base 10000 \
-  --attention-softmax-in-fp32 --no-gradient-accumulation-fusion --distributed-timeout-minutes 60 --update-weight-buffer-size 536870912  \
+  --attention-softmax-in-fp32 --no-gradient-accumulation-fusion --distributed-timeout-minutes 60 \
+  --update-weight-buffer-size "${UPDATE_WEIGHT_BUFFER_SIZE:-536870912}" \
    --train-env-vars "${TRAIN_ENV_JSON}" \
    --no-offload-train --sglang-ep-size 8 \
    --sglang-max-total-tokens "${SGLANG_MAX_TOTAL_TOKENS}" \
