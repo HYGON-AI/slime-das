@@ -315,6 +315,17 @@ case "${SCENARIO}" in
         exit 1
       }
       CKPT_ARGS+=(--load "${SAVE_ROOT}" --save "${SAVE_ROOT}" --save-interval 1)
+      # Megatron's common.pt contains optimizer metadata and Python objects
+      # such as signal.SIGTERM. Only the resume Actors in a CI roundtrip may
+      # unpickle the checkpoint produced by the preceding save in this job.
+      if [[ "${GITHUB_ACTIONS:-}" == true && -n "${GITHUB_WORKSPACE:-}" && -n "${GITHUB_RUN_ID:-}" && -n "${GITHUB_RUN_ATTEMPT:-}" ]]; then
+        ci_root="${GITHUB_WORKSPACE}/.hcu-core/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        case "$(realpath -- "${SAVE_ROOT}")" in
+          "${ci_root}/checkpoint/checkpoints"|"${ci_root}/checkpoint-extended/checkpoints/"*)
+            CKPT_ARGS+=(--train-env-vars '{"TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD":"1"}')
+            ;;
+        esac
+      fi
       # The resume phase deliberately extends num-rollout from 1 to 2. Keep
       # the restored optimizer state but let Megatron rebuild the scheduler's
       # total-step limit from the current run.
