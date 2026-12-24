@@ -11,7 +11,7 @@ from torch.distributed.distributed_c10d import PrefixStore, _get_default_group, 
 
 from slime.utils import accelerator
 from slime.utils.distributed_utils import get_gloo_group, init_gloo_group, set_gloo_group
-from slime.utils.memory_utils import available_memory, clear_memory, print_memory
+from slime.utils.memory_utils import clear_memory, free_device_memory_gib, print_memory
 
 logger = logging.getLogger(__name__)
 
@@ -483,10 +483,8 @@ def reload_process_groups():
 @contextmanager
 def _wrap_low_level_call(check_memory=True):
     try:
-        if check_memory:
-            mem_info = available_memory()
-            if mem_info["free_GB"] < 3:
-                clear_memory()
+        if check_memory and free_device_memory_gib() < 3:
+            clear_memory()
         yield
     except Exception as e:
         mem_info = print_memory("after torch distributed error")

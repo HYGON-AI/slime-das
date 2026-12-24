@@ -171,6 +171,24 @@ def test_allgather_cp_ignores_cp_size_one(monkeypatch):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "overrides, message",
+    [
+        ({"weight_update_empty_cache_interval": 0}, "must be positive"),
+        ({"weight_update_empty_cache_interval": -1}, "must be positive"),
+        ({"prefetch_weight_bucket": True}, "requires --tensor-weight-update-session"),
+        ({"tensor_weight_update_session": True, "colocate": False}, "requires --colocate"),
+        ({"weight_update_empty_cache_interval": 8, "colocate": False}, "colocated tensor"),
+        ({"weight_update_empty_cache_interval": 8, "colocate": True, "update_weight_transport": "disk"}, "colocated tensor"),
+    ],
+)
+def test_weight_bucket_option_validation(monkeypatch, overrides, message):
+    module = load_slime_arguments_module(monkeypatch)
+    with pytest.raises(ValueError, match=message):
+        module.slime_validate_args(make_slime_validate_args(**overrides))
+
+
+@pytest.mark.unit
 def test_update_weight_disk_dir_required_for_disk_transport(monkeypatch):
     module = load_slime_arguments_module(monkeypatch)
     args = make_slime_validate_args(update_weight_transport="disk", update_weight_disk_dir=None)

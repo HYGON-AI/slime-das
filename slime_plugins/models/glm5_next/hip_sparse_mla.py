@@ -5,7 +5,7 @@ class HipSparseMLA(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, q, kv, indices, scaling):
-        from hip_dsa import sparse_attn_forward
+        from flash_train.torch import sparse_attn_forward
         q, kv = q.contiguous(), kv.contiguous()
         if indices.dim() == 3:
             if indices.shape[1] != 1:
@@ -20,7 +20,7 @@ class HipSparseMLA(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, grad_output, grad_lse):
-        from hip_dsa import DSA
+        from flash_train.torch import DSA
         q, kv, output, lse, sink, indices = ctx.saved_tensors
         result = DSA.sparse_attention_backward_wrapper(q, kv, output, grad_output.contiguous(), lse, sink, indices, softmax_scale=ctx.scaling)
         return result['dq'], result['dkv'], None, None
