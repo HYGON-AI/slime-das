@@ -1,0 +1,253 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
+
+name: HCU PR tests
+run-name: 'HCU tests for PR #${{ inputs.pr }} at ${{ inputs.head_sha }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Reviewed pull request number
+        required: true
+        type: string
+      base_sha:
+        description: Reviewed base SHA
+        required: true
+        type: string
+      head_sha:
+        description: Reviewed head SHA
+        required: true
+        type: string
+      merge_sha:
+        description: Reviewed test merge SHA
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: hcu-pr-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      merge_sha: ${{ steps.pr.outputs.merge_sha }}
+      same_repo: ${{ steps.pr.outputs.same_repo }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Verify that the reviewed merge is still current
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/hcu_pr.py validate
+      - name: Link this run to the reviewed PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f context='HCU / run-ci' -f state=pending \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  prepare:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      profile: ${{ steps.plan.outputs.profile }}
+      queue: ${{ steps.plan.outputs.queue }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Identify the base layout and check repository variables
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAME_REPO: ${{ needs.validate.outputs.same_repo }}
+          ARC_CONFIGURED: ${{ vars.HCU_BASE_IMAGE != '' && vars.CI_MODEL_PATH != '' }}
+          LEGACY_CONFIGURED: >-
+            ${{ vars.SLIME_DAS_HCU_MEGATRON_ROOT != '' && vars.SLIME_DAS_MEGATRON_BRIDGE_ROOT != '' &&
+                vars.SLIME_DAS_MEGATRON_LM_ROOT != '' && vars.SLIME_DAS_SGLANG_ROOT != '' &&
+                vars.SLIME_DAS_HCU_QWEN3_4B_MODEL != '' && vars.SLIME_DAS_HCU_DATA_ROOT != '' }}
+        run: python3 -I .github/scripts/hcu_pr.py prepare
+      - name: Fetch the approved wheels on the hosted runner
+        if: steps.plan.outputs.profile == 'submodule'
+        env:
+          QUEUE_VERSION: ${{ steps.plan.outputs.queue }}
+        run: |
+          set -euo pipefail
+          for abi in 310 312; do
+            python3 -m pip download --index-url https://pypi.org/simple --no-deps --only-binary=:all: \
+              --implementation cp --python-version "$abi" --abi "cp$abi" --platform manylinux_2_28_x86_64 \
+              --dest wheels "straw-queue==$QUEUE_VERSION"
+          done
+          cd wheels
+          for abi in 310 312; do
+            wheel="straw_queue-$QUEUE_VERSION-cp$abi-cp$abi-manylinux_2_28_x86_64.whl"
+            grep -F "  $wheel" ../.github/scripts/straw-queue.sha256 | sha256sum --check --strict -
+          done
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.profile == 'submodule'
+        with:
+          name: hcu-queue-wheels
+          path: wheels/*.whl
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  smoke:
+    needs: [validate, prepare]
+    if: needs.prepare.outputs.profile == 'native' || needs.prepare.outputs.profile == 'submodule'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/hcu-bw1100.yml
+    with:
+      suite: smoke
+      revision: ${{ needs.validate.outputs.merge_sha }}
+      profile: ${{ needs.prepare.outputs.profile }}
+      queue: ${{ needs.prepare.outputs.queue }}
+
+  core:
+    needs: [validate, prepare]
+    if: needs.prepare.outputs.profile == 'native' || needs.prepare.outputs.profile == 'submodule'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/hcu-bw1100.yml
+    with:
+      suite: core
+      revision: ${{ needs.validate.outputs.merge_sha }}
+      profile: ${{ needs.prepare.outputs.profile }}
+      queue: ${{ needs.prepare.outputs.queue }}
+
+  legacy:
+    needs: [validate, prepare]
+    if: needs.prepare.outputs.profile == 'legacy' && needs.validate.outputs.same_repo == 'true'
+    permissions:
+      contents: read
+    concurrency:
+      group: slime-das-hcu-bw1000
+      cancel-in-progress: false
+    runs-on: [self-hosted, Linux, X64, hcu, bw1000]
+    timeout-minutes: 60
+    env:
+      SLIME_ROOT: ${{ github.workspace }}
+      HCU_MEGATRON_ROOT: ${{ vars.SLIME_DAS_HCU_MEGATRON_ROOT }}
+      MEGATRON_BRIDGE_ROOT: ${{ vars.SLIME_DAS_MEGATRON_BRIDGE_ROOT }}
+      MEGATRON_LM_ROOT: ${{ vars.SLIME_DAS_MEGATRON_LM_ROOT }}
+      SGLANG_ROOT: ${{ vars.SLIME_DAS_SGLANG_ROOT }}
+      MODEL_PATH: ${{ vars.SLIME_DAS_HCU_QWEN3_4B_MODEL }}
+      DATA_ROOT: ${{ vars.SLIME_DAS_HCU_DATA_ROOT }}
+      NODE_IP: "127.0.0.1"
+      NUM_GPUS: "8"
+      HIP_VISIBLE_DEVICES: "0,1,2,3,4,5,6,7"
+      NUM_ROLLOUT: "1"
+      ROLLOUT_BATCH_SIZE: "1"
+      N_SAMPLES_PER_PROMPT: "1"
+      N_SAMPLES_PER_EVAL_PROMPT: "1"
+      GLOBAL_BATCH_SIZE: "1"
+      ROLLOUT_MAX_RESPONSE_LEN: "256"
+      EVAL_MAX_RESPONSE_LEN: "256"
+      WANDB_MODE: disabled
+      TOKENIZERS_PARALLELISM: "false"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.validate.outputs.merge_sha }}
+          persist-credentials: false
+
+      - name: Validate runner configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for value in \
+            HCU_MEGATRON_ROOT MEGATRON_BRIDGE_ROOT MEGATRON_LM_ROOT SGLANG_ROOT \
+            MODEL_PATH DATA_ROOT; do
+            [[ -n "${!value}" ]] || { echo "Missing repository variable: ${value}" >&2; exit 1; }
+          done
+          test -f "${MODEL_PATH}/config.json"
+          test -f "${DATA_ROOT}/dapo-math-17k/dapo-math-17k.jsonl"
+          test -f "${DATA_ROOT}/aime-2024/aime-2024.jsonl"
+          root="$RUNNER_TEMP/slime-das-hcu-ci"
+          mkdir -p "$root/checkpoints" "$root/logs"
+          echo "SAVE_ROOT=$root/checkpoints" >> "$GITHUB_ENV"
+          echo "LOG_DIR=$root/logs" >> "$GITHUB_ENV"
+
+      - name: Verify HCU runtime imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          source hcu_example/common_env.sh
+          python3 -c "import ray, torch; import hcu_megatron; print(ray.__version__); print(torch.cuda.get_device_name(0))"
+
+      - name: Start isolated Ray head
+        id: ray
+        shell: bash
+        run: bash hcu_example/start_ray.sh "${NODE_IP}"
+
+      - name: Run Qwen3-4B minimum rollout and training step
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash hcu_example/run_qwen3_4b.sh \
+            --node-ip "${NODE_IP}" \
+            --model-path "${MODEL_PATH}" \
+            --data-root "${DATA_ROOT}" \
+            --save-root "${SAVE_ROOT}"
+
+      - name: Stop Ray
+        if: always() && steps.ray.outcome != '' && steps.ray.outcome != 'skipped'
+        shell: bash
+        run: bash hcu_example/stop_ray.sh
+
+      - name: Upload HCU smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slime-das-hcu-qwen3-4b-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/slime-das-hcu-ci/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  report:
+    if: always() && needs.validate.outputs.head_sha != ''
+    needs: [validate, prepare, smoke, core, legacy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Report the result without loading any code or artifacts from the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.validate.outputs.head_sha }}
+          PASSED: >-
+            ${{ needs.validate.result == 'success' && needs.prepare.result == 'success' &&
+                ((needs.prepare.outputs.profile == 'legacy' && needs.legacy.result == 'success') ||
+                 (needs.prepare.outputs.profile != 'legacy' && needs.smoke.result == 'success' &&
+                  needs.core.result == 'success')) }}
+        run: |
+          state=failure
+          if [[ "$PASSED" == true ]]; then state=success; fi
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f context='HCU / run-ci' -f state="$state" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [[ "$state" == success ]]
