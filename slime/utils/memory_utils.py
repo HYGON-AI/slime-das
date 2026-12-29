@@ -18,6 +18,12 @@ def clear_memory(clear_host_memory: bool = False):
         torch._C._host_emptyCache()
 
 
+def free_device_memory_gib() -> float:
+    """Keep the free_GB threshold semantics without collecting host or allocator statistics."""
+    free, _ = accelerator.mem_get_info(accelerator.current_device())
+    return _byte_to_gb(free)
+
+
 def available_memory():
     device = accelerator.current_device()
     free, total = accelerator.mem_get_info(device)

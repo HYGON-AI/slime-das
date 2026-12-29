@@ -31,10 +31,28 @@ class RMSNorm(nn.Module):
         return (normalized * self.weight.float()).to(x.dtype)
 
 
+@torch.compiler.disable
+def _rms_norm_gated_deterministic(
+    x: torch.Tensor,
+    gate: torch.Tensor,
+    weight: torch.Tensor | None,
+    eps: float,
+) -> torch.Tensor:
+    """Match Megatron KDA's FP32 sigmoid-gated RMSNorm, rounding only the output."""
+    x_f32 = x.float()
+    rstd = torch.rsqrt(x_f32.pow(2).mean(dim=-1, keepdim=True) + eps)
+    y = x_f32 * rstd
+    if weight is not None:
+        y = y * weight.float()
+    y = y * torch.sigmoid(gate.float())
+    return y.to(x.dtype)
+
+
 class KimiDeltaAttention(nn.Module):
     def __init__(self, config, hf_config, pg_collection=None, **kwargs):
         super().__init__()
         self.cp_group = pg_collection.cp if pg_collection is not None else None
+        self.deterministic_mode = getattr(config, "deterministic_mode", False)
         linear = hf_config.linear_attn_config
         self.heads = linear["num_heads"]
         self.head_dim = linear["head_dim"]
@@ -99,9 +117,12 @@ class KimiDeltaAttention(nn.Module):
             cp_context=cp_context,
         )
         output_gate = self.g_b_proj(self.g_a_proj(x)).reshape(-1, self.head_dim)
-        output = self.o_norm(output.reshape(-1, self.head_dim), output_gate).reshape(
-            *x.shape[:-1], self.heads * self.head_dim
-        )
+        output = output.reshape(-1, self.head_dim)
+        if self.deterministic_mode:
+            output = _rms_norm_gated_deterministic(output, output_gate, self.o_norm.weight, self.o_norm.eps)
+        else:
+            output = self.o_norm(output, output_gate)
+        output = output.reshape(*x.shape[:-1], self.heads * self.head_dim)
         return self.o_proj(output).transpose(0, 1).contiguous(), None
 
 

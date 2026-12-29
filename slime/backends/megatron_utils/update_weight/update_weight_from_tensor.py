@@ -300,18 +300,42 @@ class UpdateWeightFromTensor:
         param_info_buckets = (
             self._non_expert_param_info_buckets if self._expert_transfer_plan else self._full_param_info_buckets
         )
-        for hf_named_tensors in self._hf_weight_iterator.get_hf_weight_chunks(
-            megatron_local_weights,
-            param_info_buckets=param_info_buckets,
-        ):
+        prefetch = (
+            getattr(self.args, "prefetch_weight_bucket", False)
+            and use_session
+            and not self.use_distribute
+            and not self._expert_transfer_plan
+        )
+        chunks = iter(
+            self._hf_weight_iterator.get_hf_weight_chunks(
+                megatron_local_weights,
+                param_info_buckets=param_info_buckets,
+            )
+        )
+        cache_interval = getattr(self.args, "weight_update_empty_cache_interval", 1)
+        bucket_number = 0
+        hf_named_tensors = next(chunks, None)
+        while hf_named_tensors is not None:
             refs, long_lived_tensors = self._send_hf_params(hf_named_tensors)
-            ray.get(refs)
-            # Free GPU tensors so the caching allocator can reuse the blocks,
-            # then release CUDA IPC cache entries whose consumers (sglang engines)
-            # have already closed their IPC handles.
+            # Only prepare the next bucket. Keep the current IPC buffers alive
+            # and wait for the engine before submitting another update.
+            try:
+                next_chunk = next(chunks, None) if prefetch else None
+            finally:
+                try:
+                    ray.get(refs)
+                finally:
+                    if prefetch and self._ipc_gather_group is not None:
+                        # Only the IPC group leader owns the Ray refs. All producers
+                        # must retain their storage until the leader finishes waiting.
+                        dist.barrier(group=self._ipc_gather_group)
             del refs, long_lived_tensors, hf_named_tensors
             accelerator.ipc_collect()
-            accelerator.empty_cache()
+            bucket_number += 1
+            if bucket_number % cache_interval == 0:
+                accelerator.empty_cache()
+            hf_named_tensors = next_chunk if prefetch else next(chunks, None)
+            del next_chunk
 
         if self._expert_transfer_plan:
             self._update_expert_weights(megatron_local_weights)

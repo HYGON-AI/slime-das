@@ -572,6 +572,23 @@ def get_slime_extra_args_provider(add_custom_arguments=None):
                 ),
             )
             parser.add_argument(
+                "--weight-update-empty-cache-interval",
+                type=int,
+                default=1,
+                help=(
+                    "Empty the device cache every N tensor buckets (default: 1). "
+                    "IPC collection still runs per bucket and the final cleanup always runs."
+                ),
+            )
+            parser.add_argument(
+                "--prefetch-weight-bucket",
+                action="store_true",
+                help=(
+                    "Prepare one bucket ahead during a colocated --tensor-weight-update-session. "
+                    "Uses extra device memory. Mixed deployments and expert routing stay sequential."
+                ),
+            )
+            parser.add_argument(
                 "--update-weights-interval",
                 type=int,
                 default=1,
@@ -1265,7 +1282,8 @@ def get_slime_extra_args_provider(add_custom_arguments=None):
                 default=False,
                 help="Whether to turn on passrate logging, which will log the pass@n of the responses in the rollout.",
             )
-            parser.add_argument("--wandb-run-id", type=str, default=None)
+            if "--wandb-run-id" not in parser._option_string_actions:
+                parser.add_argument("--wandb-run-id", type=str, default=None)
             return parser
 
         # tensorboard
@@ -1797,8 +1815,19 @@ def _resolve_eval_datasets(args) -> list[EvalDatasetConfig]:
 
 
 def slime_validate_args(args):
+    cache_interval = getattr(args, "weight_update_empty_cache_interval", 1)
+    prefetch = getattr(args, "prefetch_weight_bucket", False)
+    if cache_interval < 1:
+        raise ValueError("--weight-update-empty-cache-interval must be positive")
+
     if getattr(args, "tensor_weight_update_session", False) and not args.colocate:
         raise ValueError("--tensor-weight-update-session requires --colocate")
+
+    if prefetch and not getattr(args, "tensor_weight_update_session", False):
+        raise ValueError("--prefetch-weight-bucket requires --tensor-weight-update-session")
+
+    if (cache_interval > 1 or prefetch) and (not args.colocate or args.update_weight_transport == "disk"):
+        raise ValueError("Bucket prefetch and cache intervals require colocated tensor weight updates")
 
     args.eval_datasets = _resolve_eval_datasets(args)
 

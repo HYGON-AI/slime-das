@@ -1,6 +1,7 @@
 import importlib.util
 import sys
 import types
+import weakref
 from pathlib import Path
 
 import pytest
@@ -226,6 +227,78 @@ def test_source_rank_pads_empty_colocated_bucket_entries(monkeypatch):
             "weight_version": "7",
         }
     ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", ["default", "prefetch", "mixed", "expert", "follower", "prepare_error", "ack_error"])
+def test_tensor_bucket_lifetime_and_order(monkeypatch, mode):
+    module, _ = _load_update_weight_module(monkeypatch)
+    updater = object.__new__(module.UpdateWeightFromTensor)
+    updater.rank = 1
+    updater.weight_version = 0
+    updater.args = types.SimpleNamespace(tensor_weight_update_session=True, prefetch_weight_bucket=mode != "default")
+    updater.use_distribute = mode == "mixed"
+    updater._expert_transfer_plan = mode == "expert"
+    updater._update_expert_weights = lambda weights: None
+    updater._ipc_gather_group = object()
+    updater._full_param_info_buckets = updater._non_expert_param_info_buckets = None
+    updater.weights_getter = dict
+    events = []
+    buffers = []
+
+    class Buffer:
+        pass
+
+    def chunks(*args, **kwargs):
+        for i in range(9):
+            events.append(("prepare", i))
+            if mode == "prepare_error" and i == 1:
+                raise RuntimeError(mode)
+            yield [i]
+
+    def send(chunk):
+        (i,) = chunk
+        events.append(("send", i))
+        buffer = Buffer()
+        buffers.append(weakref.ref(buffer))
+        return ([] if mode == "follower" else [i]), buffer
+
+    def wait(refs):
+        assert buffers[-1]() is not None
+        events.append(("wait", len(buffers) - 1))
+        if mode == "ack_error":
+            raise RuntimeError(mode)
+
+    def barrier(group):
+        if group is updater._ipc_gather_group:
+            assert buffers[-1]() is not None
+            events.append(("fence", len(buffers) - 1))
+
+    updater._hf_weight_iterator = types.SimpleNamespace(get_hf_weight_chunks=chunks)
+    updater._send_hf_params = send
+    module.ray.get = wait
+    module.dist.barrier = barrier
+    module.accelerator.ipc_collect = lambda: events.append(("ipc", len(buffers)))
+    module.accelerator.empty_cache = lambda: events.append(("clear", len(buffers)))
+
+    if mode.endswith("_error"):
+        with pytest.raises(RuntimeError, match=mode):
+            updater.update_weights()
+        assert events == [("prepare", 0), ("send", 0), ("prepare", 1), ("wait", 0), ("fence", 0)]
+        return
+
+    if mode != "default":
+        updater.args.weight_update_empty_cache_interval = 8
+    updater.update_weights()
+    overlap = mode in ("prefetch", "follower")
+    assert [i for op, i in events if op == "send"] == list(range(9))
+    for i in range(8):
+        assert (events.index(("prepare", i + 1)) < events.index(("wait", i))) == overlap
+        assert events.index(("wait", i)) < events.index(("send", i + 1))
+    assert [i for op, i in events if op == "fence"] == (list(range(9)) if overlap else [])
+    assert [i for op, i in events if op == "ipc"] == [*range(1, 10), 9]
+    assert [i for op, i in events if op == "clear"] == ([*range(1, 10), 9] if mode == "default" else [8, 9])
+    assert all(ref() is None for ref in buffers)
 
 
 if __name__ == "__main__":
