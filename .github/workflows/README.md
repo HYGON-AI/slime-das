@@ -4,9 +4,48 @@ The HCU workflows validate the supported single-node rollout and training
 paths in an isolated HCU execution environment. They are intentionally
 separate from the static and build smoke workflows.
 
+## Running tests for a pull request
+
+After reviewing a non-draft PR, a maintainer with write access adds `run-ci`.
+The default branch handles all PR targets, including new release branches.
+There is no path filter. Pushes, other labels and ready-for-review events do
+not request HCU capacity. Review new changes before removing and reapplying
+the label. To test a branch directly, use **Run workflow** on **PR Test
+(HCU)** or **Upstream Core Tests (HCU)** and select the branch.
+
+1. `hcu-pr-router.yml` handles `pull_request_target: labeled` on a GitHub-hosted
+   runner. It checks the reviewer, current label, open PR, base, head and
+   both parents of the GitHub merge ref. It dispatches `hcu-pr-tests.yml`
+   on the repository's default branch. It never checks out contributor code.
+2. The dispatched workflow verifies the same revision again and posts a
+   pending **HCU / run-ci** status on the PR head. Follow its link to see
+   preflight and test logs. The final status requires every applicable suite
+   to pass. If there is no status, inspect **Route HCU PR tests** and the
+   validation job first. A changed or conflicting PR needs a fresh review.
+3. Hosted jobs inspect the base commit's file tree and check the target
+   repository variables before requesting hardware. The HCU jobs check
+   out the exact verified merge SHA, including for PRs from forks.
+
+| Base layout | HCU coverage |
+| --- | --- |
+| `hcu_example/run_hcu_ci.sh` | Four-card smoke and six core scenarios |
+| `examples/run_hcu_ci.sh` with `tools/prepare_slime.py` and the `3rdparty/slime` gitlink | Same suites after submodule checkout and HCU override application |
+| Legacy `hcu_example/run_qwen3_4b.sh` with the Ray helper scripts only | Eight-card BW1000 smoke for same-repository PRs only |
+
+For submodule branches, the merged `requirements.txt` selects a reviewed
+`straw-queue` pin. Hosted runners download and verify both Python wheels
+before the pods install one offline. Review new pins and hashes on the
+default branch before using them. The legacy runner requires its original
+`SLIME_DAS_*` variables. Unsupported or ambiguous layouts fail before a test
+job starts. Branches with a known layout need no new label workflow.
+
+Keep release branches' manual workflows, and remove any branch-local
+`pull_request: labeled` HCU triggers before enabling the router. Otherwise
+the old and new handlers may both schedule work for the same label.
+
 ## Runtime requirements
 
-The HCU jobs run on the `hygon-bw1100-4card` ARC K8s pool. The job template
+The four-card jobs run on the `hygon-bw1100-4card` ARC K8s pool. The job template
 injects four HCU devices, `/dev/shm`, `/opt/hyhal`, `/public` and
 `/ci_public`, and the job itself runs inside `HCU_BASE_IMAGE`, so no
 Docker-in-Docker is involved.
@@ -36,23 +75,6 @@ secrets only when an external credential is strictly required.
 
 ## Test scope and pass criteria
 
-`upstream-core-hcu.yml` uses `pull_request_target` to run the six HCU upstream
-core scenarios for matching fork pull requests during review. It starts only
-when a maintainer adds the `run-ci` label to the pull request; opening,
-pushing, reopening or marking the pull request ready for review no longer
-starts it. It can also be started manually with `workflow_dispatch`. It
-explicitly checks out and tests the pull request merge commit and does not run
-again merely because the pull request is merged into `main`.
-
-`pr-test-hcu.yml` uses the same event and checkout rules for the minimum
-single-node smoke test. Both workflows read repository variables from the
-target repository and skip draft pull requests. `run-ci` stays on the pull
-request after it dispatches a run, and because neither workflow listens to
-pushes, HCU CI runs once per label addition: to start another run, remove the
-label and add it again. Changes to either `pull_request_target` definition
-take effect only after they are present on the target repository's default
-branch.
-
 The workflow starts an isolated local Ray head, runs the existing
 `hcu_example/run_qwen3_4b.sh` with one rollout and minimum batch sizes, then
 uploads logs and stops Ray. The smoke test and disaggregated scenarios use
@@ -72,19 +94,16 @@ model's tokenizer inside the job to reduce checkpoint storage. They verify savin
 resuming, and, in the extended scenario, asynchronous saving and CPU/GPU optimizer
 state compatibility. The other HCU scenarios use the configured model weights.
 
-The workflow runs serially in an isolated environment and must not share model
-outputs or Ray processes with production workloads. Its token has only
-`contents: read`; it receives no secrets, write permission, or long-lived
-credentials, and checkout does not persist the GitHub token.
+## Runner isolation
 
-Security warning: `pull_request_target` checks out and executes contributor
-code on a self-hosted ARC runner pod. A malicious fork can attempt to access
-the pod, its HCU devices, mounted runtime files, repository variables, and
-network. The pool must therefore stay isolated and disposable, and free of
-credentials or unrelated writable mounts. Repository variables used by these
-workflows must be treated as public information.
+The smoke suite runs independently of the six serial core jobs. The HCU
+jobs use only `contents: read` and discard checkout credentials. They receive
+no repository secrets. The only jobs with write permissions are the hosted
+dispatcher and status reporters. They never execute PR code or consume its
+artifacts.
 
-Both checkout steps explicitly opt in to `allow-unsafe-pr-checkout` because
-`actions/checkout@v6` otherwise blocks fork code in `pull_request_target`
-workflows. This option acknowledges the risk; it does not make contributor
-code safe or replace runner isolation.
+Review fork code before applying `run-ci`. It can access devices, mounted
+files, repository variables and the runner network. Use disposable,
+isolated ARC pods without production credentials or unrelated writable
+mounts. Treat repository variables as public. The legacy BW1000 runner
+remains unavailable to fork PRs.
