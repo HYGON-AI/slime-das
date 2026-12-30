@@ -45,6 +45,8 @@ bash examples/models/run_glm53_online_fp8.sh
 
 如果 Megatron-LM 也提供 `megatron.bridge`，启动脚本优先加载显式选定的 Bridge 源码。部署时应记录两台节点实际加载的 Megatron、SGLang、HCU adapter 和 HIP 运行时版本。目标 HCU 集群上的在线复现仍待验证。
 
+多节点脚本只向 Ray 作业传递明确列出的运行参数。新增通信或算子开关时，请核对 `run_glm53_flash_multinode.sh` 中的变量清单。不要将访问令牌或密钥写入清单或 `GLM53_TRAIN_ENV_JSON`。
+
 ## 共置模式权重更新
 
 若 SGLang 支持权重更新 session，可在多节点命令中增加以下选项：
