@@ -1,0 +1,204 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Run HCU suite on BW1100
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+      suite:
+        required: true
+        type: string
+      profile:
+        type: string
+        default: native
+      queue:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scenarios: ${{ steps.select.outputs.scenarios }}
+    steps:
+      - name: Check the selected suite and HCU settings before requesting a runner
+        id: select
+        env:
+          REVISION: ${{ inputs.revision }}
+          PROFILE: ${{ inputs.profile }}
+          QUEUE_VERSION: ${{ inputs.queue }}
+          SUITE: ${{ inputs.suite }}
+          HAS_IMAGE: ${{ vars.HCU_BASE_IMAGE != '' }}
+          HAS_MODEL: ${{ vars.CI_MODEL_PATH != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HAS_IMAGE" == true ]] || { echo "::error::Missing repository variable HCU_BASE_IMAGE"; exit 1; }
+          [[ "$HAS_MODEL" == true ]] || { echo "::error::Missing repository variable CI_MODEL_PATH"; exit 1; }
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          case "$PROFILE/$QUEUE_VERSION" in
+            native/|submodule/0.1.2|submodule/0.1.5) ;;
+            *) exit 1 ;;
+          esac
+          case "$SUITE" in
+            smoke) echo 'scenarios=["smoke"]' >> "$GITHUB_OUTPUT" ;;
+            core) echo 'scenarios=["fully-async","ppo-disaggregate","ppo-colocate","checkpoint","checkpoint-extended","streaming-partial"]' >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+
+  test:
+    needs: plan
+    name: HCU (${{ matrix.scenario }})
+    runs-on: hygon-bw1100-4card
+    timeout-minutes: ${{ inputs.suite == 'smoke' && 60 || 120 }}
+    container:
+      image: ${{ vars.HCU_BASE_IMAGE }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        scenario: ${{ fromJSON(needs.plan.outputs.scenarios) }}
+    env:
+      CI_MODEL_PATH: ${{ vars.CI_MODEL_PATH }}
+      # Match the Python bindings to libamd_smi.so from the runner's HyHAL mount.
+      PYTHONPATH: /opt/hyhal/share/smi
+      SLIME_ROOT: ${{ github.workspace }}
+      HCU_MEGATRON_ROOT: /opt/hcu-megatron
+      DATA_ROOT: /opt/slime-data
+      # The model directory is read directly from the pod mount, not bind-mounted
+      # from a host path the way the old docker launcher did.
+      MODEL_PATH: ${{ vars.CI_MODEL_PATH }}
+      SAVE_ROOT: ${{ github.workspace }}/.hcu-core/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.scenario }}/checkpoints
+      LOG_DIR: ${{ github.workspace }}/.hcu-core/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.scenario }}/logs
+      NODE_IP: "127.0.0.1"
+      NUM_GPUS: "4"
+      HIP_VISIBLE_DEVICES: "0,1,2,3"
+      ACTOR_NUM_GPUS_PER_NODE: "2"
+      ROLLOUT_NUM_GPUS: "2"
+      ROLLOUT_NUM_GPUS_PER_ENGINE: "2"
+      # The colocated launcher shares all four devices across training and rollout.
+      TENSOR_MODEL_PARALLEL_SIZE: ${{ matrix.scenario == 'ppo-colocate' && '4' || '2' }}
+      SUBMIT_MODE: direct
+      WANDB_MODE: disabled
+      TOKENIZERS_PARALLELISM: "false"
+      PYTHONDONTWRITEBYTECODE: "1"
+      XDG_CACHE_HOME: /tmp/slime-hcu-cache
+
+    steps:
+      - name: Check out the pinned revision
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          submodules: ${{ inputs.profile == 'submodule' }}
+          persist-credentials: false
+
+      - name: Validate configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::add-mask::${CI_MODEL_PATH}"
+          test -f "${CI_MODEL_PATH}/config.json" || {
+            echo "::error::Model config is not readable."
+            exit 2
+          }
+          python3 -c 'import os, torch; count = torch.cuda.device_count(); print(f"devices={count}"); assert count >= int(os.environ["NUM_GPUS"])'
+
+      - name: Download pinned queue wheels
+        if: inputs.profile == 'submodule'
+        uses: actions/download-artifact@v4
+        with:
+          name: hcu-queue-wheels
+          path: ${{ runner.temp }}/queue-wheels
+
+      - name: Apply HCU overrides and install the pinned queue without network access
+        if: inputs.profile == 'submodule'
+        env:
+          QUEUE_VERSION: ${{ inputs.queue }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare_slime.py apply
+          python3 tools/prepare_slime.py check
+          python3 -m pip install --no-index --no-deps --only-binary=:all: \
+            --find-links "$RUNNER_TEMP/queue-wheels" --target "$RUNNER_TEMP/queue-python" "straw-queue==$QUEUE_VERSION"
+          export PYTHONPATH="$RUNNER_TEMP/queue-python:$PYTHONPATH"
+          python3 - <<'PY'
+          import os
+          from straw.coordinator import Coordinator
+          from straw.protocol import TaskSpec
+          from straw.reporting import write_report
+          if os.environ["QUEUE_VERSION"] == "0.1.5":
+              assert hasattr(Coordinator, "yield_tasks")
+          PY
+          echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
+          echo "HCU_MEGATRON_BRIDGE_ROOT=$HCU_MEGATRON_ROOT" >> "$GITHUB_ENV"
+
+      - name: Identify PPO training offload runtime
+        if: inputs.profile == 'submodule' && startsWith(matrix.scenario, 'ppo-')
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from importlib import metadata, util
+          from pathlib import Path
+          import subprocess
+
+          spec = util.find_spec("torch_memory_saver")
+          if spec is None:
+              print("Optional torch-memory-saver not installed")
+          else:
+              print("torch-memory-saver", metadata.version("torch-memory-saver"))
+              root = Path(spec.origin).resolve().parents[1]
+              # Match the upstream Ray actor's LD_PRELOAD selection order.
+              for suffix in ("_cu13", "_cu12", ""):
+                  lib = root / f"torch_memory_saver_hook_mode_preload{suffix}.abi3.so"
+                  if lib.is_file():
+                      print("Training offload hook:", lib.name)
+                      for line in subprocess.check_output(["ldd", str(lib)], text=True).splitlines():
+                          if any(k in line for k in ("libcuda", "libgalaxyhip", "libamdhip", "not found")):
+                              print(line.split()[0], "missing" if "not found" in line else "resolved")
+                      break
+          PY
+
+      - name: Run HCU scenario
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          if [[ "$SCENARIO" == smoke ]]; then
+            export NUM_ROLLOUT=1 ROLLOUT_BATCH_SIZE=1 GLOBAL_BATCH_SIZE=1
+            export N_SAMPLES_PER_PROMPT=1 N_SAMPLES_PER_EVAL_PROMPT=1
+            export ROLLOUT_MAX_RESPONSE_LEN=256 EVAL_MAX_RESPONSE_LEN=256
+          fi
+          if [[ "$PROFILE" == submodule ]]; then
+            bash examples/run_hcu_ci.sh "$SCENARIO"
+          else
+            bash hcu_example/run_hcu_ci.sh "$SCENARIO"
+          fi
+
+      - name: Upload HCU scenario logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slime-das-hcu-${{ matrix.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/.hcu-core/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.scenario }}/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Clean HCU scenario state
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          scenario_root="${GITHUB_WORKSPACE}/.hcu-core/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.scenario }}"
+          rm -rf -- "${scenario_root}/checkpoints" "${scenario_root}/cache"

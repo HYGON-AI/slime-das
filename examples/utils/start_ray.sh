@@ -29,8 +29,8 @@ ray start \
   --dashboard-agent-listen-port="${RAY_DASHBOARD_AGENT_LISTEN_PORT}" \
   --dashboard-agent-grpc-port="${RAY_DASHBOARD_AGENT_GRPC_PORT}" \
   --ray-client-server-port=10001 \
-  --min-worker-port=20000 \
-  --max-worker-port=20999 \
+  --min-worker-port="${RAY_MIN_WORKER_PORT:-20000}" \
+  --max-worker-port="${RAY_MAX_WORKER_PORT:-20999}" \
   --metrics-export-port=21100 \
   --disable-usage-stats
 

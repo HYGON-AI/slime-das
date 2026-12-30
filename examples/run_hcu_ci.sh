@@ -33,6 +33,11 @@ fi
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/common_env.sh"
 
+# Slime selects its distributed training port starting in 20000-21000.
+# Keep Ray workers out of that range, including after checkpoint restarts.
+export RAY_MIN_WORKER_PORT=22000
+export RAY_MAX_WORKER_PORT=22999
+
 OUTPUT_ROOT="$(dirname -- "${SAVE_ROOT}")"
 CHECKPOINT_FIXTURE_DIR=""
 cleanup() {
