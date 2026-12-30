@@ -76,6 +76,32 @@ def test_direct_hf_load_keeps_initialized_critic_value_head(tmp_path, monkeypatc
         torch.testing.assert_close(param, original_head[name])
 
 
+@pytest.mark.parametrize(
+    "projection,sections",
+    [("in_proj", (4, 4, 12, 12, 4, 4)), ("conv1d", (4, 4, 12))],
+)
+def test_native_gdn_direct_load_shards_each_section(monkeypatch, projection, sections):
+    from slime.backends.megatron_utils.hf_to_megatron.common import shard_mcore_tensor
+
+    # Use the loader's public entry point so dropping the parameter metadata
+    # cannot silently turn a GDN projection into a contiguous TP shard.
+    tp = 4
+    core = types.ModuleType("megatron.core")
+    core.mpu = types.SimpleNamespace(get_tensor_model_parallel_world_size=lambda: tp)
+    monkeypatch.setitem(sys.modules, "megatron.core", core)
+    param = torch.nn.Parameter(torch.empty(sum(sections) // tp, 2))
+    param.tensor_model_parallel = True
+    param.partition_dim = 0
+    param.partition_stride = 1
+    param.partition_sections = sections
+    name = f"module.module.decoder.layers.0.self_attention.{projection}.weight"
+    full = torch.arange(sum(sections) * 2).reshape(-1, 2)
+    for rank in range(tp):
+        core.mpu.get_tensor_model_parallel_rank = lambda rank=rank: rank
+        expected = torch.cat([part.reshape(tp, -1, 2)[rank] for part in full.split(sections)])
+        assert torch.equal(shard_mcore_tensor(name, full, param), expected)
+
+
 def test_direct_hf_load_preserves_fp32_expert_bias(tmp_path, monkeypatch):
     from slime.backends.megatron_utils.hf_to_megatron import common
 

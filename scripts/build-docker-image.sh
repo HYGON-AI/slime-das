@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 target=${1:-hcu}
+# Existing BASE_REPOSITORY users keep the SGLang image and its original tags.
+# Coding RL always builds its own DTK runtime, even on a shared build host.
+if [[ "$target" == coding-rl ]] ||
+   [[ ( "$target" == hcu || "$target" == multi-agent ) && -z "${BASE_REPOSITORY:-}" ]]; then
+    exec bash "$repo_root/scripts/build-dtk-image.sh" "$@"
+fi
+
 case "$target" in
     hcu|multi-agent) default_tag=slime-hcu:dtk2610-ubuntu22.04-torch2.11.0-py3.12 ;;
     coding-agent) default_tag=slime-rebuilt:coding-agent ;;
@@ -16,7 +24,6 @@ sourcefind_hosts=()
 if [[ -n "${SOURCEFIND_IP:-}" ]]; then
     sourcefind_hosts+=(--add-host "pypi.sourcefind.cn:$SOURCEFIND_IP")
 fi
-repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 dockerfile="$repo_root/Dockerfile"
 
 base_repository=${BASE_REPOSITORY:?Set BASE_REPOSITORY to the pinned SGLang image repository without tag or digest}

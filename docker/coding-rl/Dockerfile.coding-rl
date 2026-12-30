@@ -1,0 +1,112 @@
+# The hcu image supplies SGLang (with sglang-base.patch), the HCU plugin, HiCache and all HIP bundles.
+ARG HCU_IMAGE=slime-hcu:dtk2610-ubuntu22.04-torch2.13.0-py3.12-sglang0.5.22
+FROM ${HCU_IMAGE} AS patch
+WORKDIR /opt/slime-venv/lib/python3.12/site-packages
+COPY docker/coding-rl/sglang-top-p.patch /tmp/slime/
+RUN git apply -p2 --whitespace=error /tmp/slime/sglang-top-p.patch && \
+    mkdir -p /overlay && \
+    awk '/^\+\+\+ b\/python\// {print substr($2,10)}' /tmp/slime/sglang-top-p.patch | sort -u > /tmp/changed && \
+    test -s /tmp/changed && xargs -a /tmp/changed python3 -m py_compile && \
+    xargs -a /tmp/changed cp --parents -t /overlay
+
+FROM ${HCU_IMAGE} AS coding-rl
+LABEL org.opencontainers.image.title="Slime Coding RL (HCU, SGLang 0.5.22)"
+WORKDIR /opt/slime-coding-rl
+# Ensure the parent HCU image includes the expected Straw queue release.
+RUN python3 -c 'from importlib.metadata import version; from straw.coordinator import Coordinator; assert version("straw-queue") == "0.1.5" and hasattr(Coordinator, "yield_tasks"), "Build the HCU image first"'
+COPY --from=patch /overlay/ /opt/slime-venv/lib/python3.12/site-packages/
+
+# Replace only sglang-router with Slime's fork wheel (adds custom_params forwarding
+# and consistent_hashing without re-resolving dependencies).
+ARG SGLANG_ROUTER_WHEEL_URL="https://github.com/zhuzilin/sgl-router/releases/download/v0.3.2-9daabcd/sglang_router-0.3.2-cp38-abi3-manylinux_2_28_x86_64.whl#sha256=c26d31b9decd4bef04c5c2bf72470e7660c2802b9599b885eb7c1dfbfbd9a4b5"
+RUN python3 -m pip install --no-index --no-cache-dir --no-deps --force-reinstall --timeout 120 --retries 5 \
+    "${SGLANG_ROUTER_WHEEL_URL}" && \
+    HCU_ADAPTER_HOST=none python3 -B -c "import sglang_router; assert 'slime' in sglang_router.__version__, sglang_router.__version__"
+
+# Check custom_params forwarding and top-p replay against a loopback worker.
+RUN printf '%s\n' \
+    '"""Run a real SGLang router against a loopback worker. No HCU or model required."""' \
+    '' \
+    'import asyncio' \
+    'import sys' \
+    'from contextlib import suppress' \
+    '' \
+    'from aiohttp import ClientError, ClientSession, ClientTimeout, web' \
+    '' \
+    'ROUTER = "http://127.0.0.1:19872"' \
+    'FLAGS = {"return_top_p_token_ids": True, "return_top_p_log_probs": True}' \
+    'REPLAY = {' \
+    '    "top_p_token_ids": "KgAAAA==",' \
+    '    "top_p_token_offsets": "AAAAAAEAAAA=",' \
+    '    "top_p_log_probs": "AAAAAA==",' \
+    '}' \
+    '' \
+    '' \
+    'async def check():' \
+    '    requests = []' \
+    '' \
+    '    async def generate(request):' \
+    '        body = await request.json()' \
+    '        requests.append(body["sampling_params"])' \
+    '        meta = {"id": "probe", "completion_tokens": 1, "prompt_tokens": 1}' \
+    '        if body.get("return_logprob"):' \
+    '            meta.update(REPLAY)' \
+    '            meta["output_token_logprobs"] = [[0.0, 42, None]]' \
+    '        return web.json_response({"text": "x", "meta_info": meta})' \
+    '' \
+    '    async def info(request):' \
+    '        return web.json_response(' \
+    '            {"model_path": "mock", "served_model_name": "mock", "is_generation": True, "tp_size": 1, "dp_size": 1}' \
+    '        )' \
+    '' \
+    '    app = web.Application()' \
+    '    app.router.add_get("/{path}", info)' \
+    '    app.router.add_post("/generate", generate)' \
+    '    runner = web.AppRunner(app)' \
+    '    await runner.setup()' \
+    '    await web.TCPSite(runner, "127.0.0.1", 19871).start()' \
+    '    process = await asyncio.create_subprocess_exec(' \
+    '        sys.executable, "-m", "sglang_router.launch_router",' \
+    '        "--host", "127.0.0.1", "--port", "19872", "--prometheus-port", "19873",' \
+    '        "--policy", "consistent_hashing",' \
+    '        "--worker-urls", "http://127.0.0.1:19871", "--disable-health-check", "--disable-circuit-breaker",' \
+    '    )' \
+    '    try:' \
+    '        async with ClientSession(ROUTER, timeout=ClientTimeout(total=5), raise_for_status=True) as client:' \
+    '            async with asyncio.timeout(60):' \
+    '                while True:' \
+    '                    if process.returncode is not None:' \
+    '                        raise RuntimeError(f"Router exited with code {process.returncode}")' \
+    '                    with suppress(ClientError, TimeoutError):' \
+    '                        async with client.get("/workers") as response:' \
+    '                            if (await response.json()).get("workers"):' \
+    '                                break' \
+    '                    await asyncio.sleep(0.25)' \
+    '            for replay in (True, False):' \
+    '                params = {"temperature": 1.0, "top_p": 0.95 if replay else 1.0, "max_new_tokens": 1}' \
+    '                if replay:' \
+    '                    params["custom_params"] = FLAGS' \
+    '                payload = {"text": "probe", "sampling_params": params, "return_logprob": replay}' \
+    '                async with client.post("/generate", json=payload) as response:' \
+    '                    meta = (await response.json())["meta_info"]' \
+    '                sent = requests[-1]' \
+    '                if sent.get("custom_params") != params.get("custom_params") or sent["top_p"] != params["top_p"]:' \
+    '                    raise RuntimeError(f"Router changed top-p parameters: {sent}")' \
+    '                if replay and any(meta.get(key) != value for key, value in REPLAY.items()):' \
+    '                    raise RuntimeError(f"Router changed top-p replay metadata: {meta}")' \
+    '        print("Coding RL: router preserved top-p requests, responses and ordinary generation.")' \
+    '    finally:' \
+    '        if process.returncode is None:' \
+    '            process.terminate()' \
+    '            try:' \
+    '                await asyncio.wait_for(process.wait(), timeout=5)' \
+    '            except TimeoutError:' \
+    '                process.kill()' \
+    '                await process.wait()' \
+    '        await runner.cleanup()' \
+    '' \
+    '' \
+    'if __name__ == "__main__":' \
+    '    asyncio.run(check())' > check_router.py
+RUN HCU_ADAPTER_HOST=none python3 -B check_router.py
+WORKDIR /workspace/slime-das

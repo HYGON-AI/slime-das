@@ -18,6 +18,9 @@ if [[ -f /opt/dtk/env.sh ]]; then
 fi
 
 export PATH="/opt/hyhal/bin:/opt/dtk/hip/bin:/opt/dtk/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+if [[ -n "${VIRTUAL_ENV:-}" && -x "$VIRTUAL_ENV/bin/python3" ]]; then
+  export PATH="$VIRTUAL_ENV/bin:$PATH"
+fi
 export PYTHONPATH="${SLIME_ROOT}/3rdparty/slime:${SLIME_ROOT}:${HCU_MEGATRON_ROOT}:${MEGATRON_LM_ROOT}:${HCU_MEGATRON_BRIDGE_ROOT}:${MEGATRON_BRIDGE_ROOT}/src:${HCU_MEGATRON_BRIDGE_ROOT}/hcu_megatron_bridge/src${SGLANG_ROOT:+:${SGLANG_ROOT}/python}${PYTHONPATH:+:${PYTHONPATH}}"
 export PYTHONBUFFERED="${PYTHONBUFFERED:-16}"
 

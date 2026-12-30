@@ -41,15 +41,17 @@ hf download Qwen/Qwen3-4B --local-dir "$MODEL_PATH"
 
 ### 1.2 构建镜像
 
-在一台有 8 张空闲 HCU 的 Linux x86_64 主机上，进入包含本示例的 `slime-das` 仓库根目录。构建机需要 Docker，并能访问底座镜像仓库和 SourceFind。
+在一台有 8 张空闲 HCU 的主机上执行。下文使用的 DTK 镜像包含 PyTorch 2.13.0、SGLang 0.5.22 和 Multi-Agent RL 依赖。首次构建请先按 [HCU 镜像构建指南](../../docs/docker_images/README.md#配置构建机) 在 Linux x86_64 主机上配置 DTK 仓库和工具链地址，并确认能访问 SourceFind。脚本会自动拉取 DTK 基础镜像。
+
+如需沿用设置了 `BASE_REPOSITORY` 的环境，请按[原有 SGLang 底座构建步骤](../../docs/docker_images/README.md#使用已有的-sglang-底座)操作，并将下文单机和双机启动命令中的镜像标签替换为 `slime-hcu:dtk2610-ubuntu22.04-torch2.11.0-py3.12`。
 
 ```bash
 cd ~/slime-multi-agent/slime-das
-export BASE_REPOSITORY="<registry>/<namespace>/sglang"
+unset BASE_REPOSITORY
 bash scripts/build-docker-image.sh
 ```
 
-构建完成后，Docker 中会有 `slime-hcu:dtk2610-ubuntu22.04-torch2.11.0-py3.12`。镜像已安装运行 Multi-Agent RL 所需的依赖。 [HCU 镜像构建指南](../../docs/docker_images/README.md)
+显式指定 `hcu` 或 `multi-agent` 也会生成下面启动命令使用的镜像。
 
 ### 1.3 启动单机容器
 
@@ -66,7 +68,7 @@ docker run --rm -it --name "slime-multi-agent" --init --pull=never --shm-size=12
   -v /opt/hyhal:/opt/hyhal:ro \
   -v "$PWD:/workspace" \
   -v "$MODEL_PATH:/models/Qwen3-4B-Thinking-2507:ro" \
-  --entrypoint /bin/bash slime-hcu:dtk2610-ubuntu22.04-torch2.11.0-py3.12
+  --entrypoint /bin/bash slime-hcu:dtk2610-ubuntu22.04-torch2.13.0-py3.12-sglang0.5.22
 ```
 
 ### 1.4 启动 Ray
@@ -75,7 +77,7 @@ docker run --rm -it --name "slime-multi-agent" --init --pull=never --shm-size=12
 
 ```bash
 cd /workspace/slime-das
-source /opt/dtk/env.sh
+source examples/utils/common_env.sh
 python3 -c 'import torch; n = torch.cuda.device_count(); print(f"HCU: {n}"); assert n == 8'
 bash examples/utils/start_ray.sh
 ```
@@ -177,12 +179,11 @@ hf download Qwen/Qwen3.8-27B --local-dir "$MODEL_PATH"
 
 ### 2.2 构建镜像
 
-在两台宿主机上分别执行。已有相同镜像时可直接复用。
+建议按 [1.2 构建镜像](#12-构建镜像) 在一台宿主机上构建一次，再用 `docker save` 和 `docker load` 将镜像分发到另一台宿主机。也可以在两台联网主机上分别执行以下命令。运行前确认两台主机使用相同的镜像。
 
 ```bash
 cd ~/slime-multi-agent/slime-das
-set -o pipefail
-export BASE_REPOSITORY="<registry>/<namespace>/sglang"
+unset BASE_REPOSITORY
 bash scripts/build-docker-image.sh
 ```
 
@@ -203,7 +204,7 @@ docker run --rm -it --name slime-multi-agent --init --pull=never --shm-size=128g
   -v /opt/hyhal:/opt/hyhal:ro \
   -v "$PWD:/workspace" \
   -v "$MODEL_PATH:/models/$(basename "$MODEL_PATH"):ro" \
-  --entrypoint /bin/bash slime-hcu:dtk2610-ubuntu22.04-torch2.11.0-py3.12
+  --entrypoint /bin/bash slime-hcu:dtk2610-ubuntu22.04-torch2.13.0-py3.12-sglang0.5.22
 ```
 
 上述通信和缓存设置在 Ray 启动前生效。若节点无法互相解析主机名，在两个容器的 `docker run` 中都加上 `--add-host <主机名>:<内网IP>`，每台节点各一项。
@@ -214,7 +215,7 @@ docker run --rm -it --name slime-multi-agent --init --pull=never --shm-size=128g
 
 ```bash
 cd /workspace/slime-das
-source /opt/dtk/env.sh
+source examples/utils/common_env.sh
 python3 -c 'import torch; n = torch.cuda.device_count(); print(f"HCU: {n}"); assert n == 8'
 hostname -I
 ```
