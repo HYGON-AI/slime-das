@@ -26,6 +26,13 @@ def load_megatron_adaptor():
     if adapter == "none":
         return
     if adapter == "bridge":
+        from pkgutil import extend_path
+
+        import hcu_megatron
+
+        # Megatron-LM-das now ships a regular package. Bridge contributes
+        # hcu_megatron.bridge from its own src directory on PYTHONPATH.
+        hcu_megatron.__path__ = extend_path(hcu_megatron.__path__, hcu_megatron.__name__)
         from hcu_megatron_bridge import megatron_adaptor
 
         return

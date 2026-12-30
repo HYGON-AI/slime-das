@@ -1,0 +1,8 @@
+# Only pass the Slime build inputs to Docker, never the mounted training checkout.
+*
+!docker/
+docker/*
+!docker/coding-rl/
+docker/coding-rl/*
+!docker/coding-rl/sglang-base.patch
+!docker/coding-rl/sglang-top-p.patch

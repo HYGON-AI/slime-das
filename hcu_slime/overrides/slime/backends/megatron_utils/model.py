@@ -12,7 +12,7 @@ from pathlib import Path
 import torch
 from megatron.core import mpu
 from megatron.core.distributed import DistributedDataParallel as DDP
-from megatron.core.distributed import finalize_model_grads
+from megatron.core.distributed import finalize_model_grads as megatron_finalize_model_grads
 from megatron.core.enums import ModelType
 from megatron.core.models.gpt import GPTModel
 from megatron.core.optimizer import OptimizerConfig, get_megatron_optimizer
@@ -38,6 +38,15 @@ from .model_provider import get_model_provider_func
 from .stateless_adam import StatelessAdam
 
 logger = logging.getLogger(__name__)
+
+
+def _finalize_model_grads(*args, **kwargs):
+    # Free unused PyTorch cache blocks before NCCL gradient all-reduce / optimizer.step
+    # when device free memory is low, avoiding fragmentation OOM on 64 GiB HCU cards.
+    free, _ = torch.cuda.mem_get_info()
+    if free < 4 * 1024**3:
+        clear_memory()
+    return megatron_finalize_model_grads(*args, **kwargs)
 
 
 def _disable_tqdm_for_non_main_rank() -> bool:
@@ -624,6 +633,10 @@ def train_one_step(
             args.allgather_cp,
         )
 
+        free_mem, _ = torch.cuda.mem_get_info()
+        if free_mem < 16 * 1024**3 and (torch.cuda.memory_reserved() - torch.cuda.memory_allocated()) > 2 * 1024**3:
+            torch.cuda.empty_cache()
+
         if os.environ.get("ENABLE_ROUTING_REPLAY", "0") == "1":
             old_stage = os.environ["ROUTING_REPLAY_STAGE"]
             os.environ["ROUTING_REPLAY_STAGE"] = "replay_forward"
@@ -656,6 +669,10 @@ def train_one_step(
                 forward_kwargs["mtp_kwargs"] = {"mtp_labels": batch["tokens"]}
 
             output_tensor = model(**forward_kwargs)
+
+        free_mem, _ = torch.cuda.mem_get_info()
+        if free_mem < 16 * 1024**3 and (torch.cuda.memory_reserved() - torch.cuda.memory_allocated()) > 2 * 1024**3:
+            torch.cuda.empty_cache()
 
         if os.environ.get("ENABLE_ROUTING_REPLAY", "0") == "1":
             os.environ["ROUTING_REPLAY_STAGE"] = old_stage
@@ -793,7 +810,7 @@ def train(
         config.param_sync_func = [model_chunk.start_param_sync for model_chunk in model]
         if len(model) == 1:
             config.param_sync_func = config.param_sync_func[0]
-    config.finalize_model_grads_func = finalize_model_grads
+    config.finalize_model_grads_func = _finalize_model_grads
 
     pre_hook_enabled = False
 

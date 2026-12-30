@@ -23,7 +23,7 @@ ray[default]>=2.56.0
 safetensors==0.7.0
 sentencepiece==0.2.1
 sglang-router==0.3.2
-straw-queue>=0.1.2
+straw-queue>=0.1.5
 tensorboard==2.21.0
 tensordict==0.13.0
 tiktoken==0.12.0

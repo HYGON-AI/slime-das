@@ -84,9 +84,9 @@ jobs:
           python3 tools/prepare_slime.py apply
           python3 tools/prepare_slime.py check
           python3 -m pip install --no-index --no-deps --only-binary=:all: \
-            --find-links "$RUNNER_TEMP/queue-wheels" --target "$RUNNER_TEMP/queue-python" straw-queue==0.1.2
+            --find-links "$RUNNER_TEMP/queue-wheels" --target "$RUNNER_TEMP/queue-python" straw-queue==0.1.5
           export PYTHONPATH="$RUNNER_TEMP/queue-python:$PYTHONPATH"
-          python3 -c "from straw.coordinator import Coordinator; from straw.protocol import TaskSpec; from straw.reporting import write_report"
+          python3 -c "from straw.coordinator import Coordinator; from straw.protocol import TaskSpec; from straw.reporting import write_report; assert hasattr(Coordinator, 'yield_tasks')"
           echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
 
       - name: Validate configuration

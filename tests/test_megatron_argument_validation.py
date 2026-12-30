@@ -227,6 +227,7 @@ def make_slime_validate_args(**overrides):
         rollout_queue_lease_seconds=120,
         rollout_queue_segment_mib=None,
         rollout_io_concurrency=1,
+        fully_async_group_prefetch_factor=1,
         debug_train_only=False,
         actor_num_gpus_per_node=8,
         actor_num_nodes=1,
@@ -310,6 +311,17 @@ def test_slime_validate_args_rejects_non_positive_rollout_temperature(monkeypatc
 
     with pytest.raises(ValueError, match="--rollout-temperature must be > 0"):
         module.slime_validate_args(args)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("offload_train, expected", [(None, True), (False, False), (True, True)])
+def test_ppo_respects_explicit_train_residency(monkeypatch, offload_train, expected):
+    module = load_slime_arguments_module(monkeypatch)
+    args = make_slime_validate_args(advantage_estimator="ppo", offload_train=offload_train)
+    args, _ = module.slime_validate_args(args)
+
+    assert args.use_critic is True
+    assert args.offload_train is expected
 
 
 @pytest.mark.unit

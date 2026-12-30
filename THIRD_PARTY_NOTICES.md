@@ -7,7 +7,7 @@ be updated whenever `requirements.txt` or vendored source code changes.
 
 | Component | Source | Version / commit | License | Local use |
 | --- | --- | --- | --- | --- |
-| slime | https://github.com/THUDM/slime | `e3b669fd1919b12e9c30749cbb11becfd6a271ce` | Apache-2.0 | `3rdparty/slime` |
+| slime | https://github.com/THUDM/slime | `7acc88139631af1678dddb2abf7430c29135d26e` | Apache-2.0 | `3rdparty/slime` |
 
 slime-das retains the applicable upstream copyright notices and license terms.
 HYGON modifications are identified in the relevant source files.
@@ -16,9 +16,9 @@ HYGON modifications are identified in the relevant source files.
 
 | Component | Source | Pinned commit | Local path |
 | --- | --- | --- | --- |
-| Megatron-LM-das | https://github.com/HYGON-AI/Megatron-LM-das | `7f5fedf413ae55d4d983b56a928b4166b7d84c97` | `3rdparty/Megatron-LM-das` |
+| Megatron-LM-das | https://github.com/HYGON-AI/Megatron-LM-das | `1be3290900e1a0bc600cae95d97dc184990fc706` | `3rdparty/Megatron-LM-das` |
 | Megatron-LM (Core 0.19.2) | https://github.com/NVIDIA/Megatron-LM | `4b4acac9a1d28ea6829c8d4f566d75698a21249d` | `3rdparty/Megatron-LM-das/3rdparty/Megatron-LM` |
-| Megatron-bridge-das | https://github.com/HYGON-AI/Megatron-bridge-das | `b220d60bf66ec7009a323c8038098599eeaf3225` | `3rdparty/Megatron-bridge-das` |
+| Megatron-bridge-das | https://github.com/HYGON-AI/Megatron-bridge-das | `beaa120c6f98698aa4d4647b0d3f493cf9e1da68` | `3rdparty/Megatron-bridge-das` |
 | Megatron-Bridge | https://github.com/NVIDIA-NeMo/Megatron-Bridge | `51885cf132b2814188b6855c25a8588254274c2a` | `3rdparty/Megatron-bridge-das/3rdparty/Megatron-Bridge` |
 | Megatron-LM (Core 0.19.0) | https://github.com/NVIDIA/Megatron-LM | `cd4afffa648426a959dc7cb1e24b5ce7d0c3ff54` | `3rdparty/Megatron-bridge-das/3rdparty/Megatron-Bridge/3rdparty/Megatron-LM` |
 

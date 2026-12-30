@@ -1,0 +1,609 @@
+# SPDX-License-Identifier: Apache-2.0
+# DTK 26.10 SHCA. scripts/build-docker-image.sh pins and verifies the base.
+# Build from the repository root. The legacy builder on HCU nodes has no Buildx.
+ARG DTK_IMAGE
+FROM ${DTK_IMAGE} AS stack
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG SOURCEFIND_WHEEL_ROOT=https://pypi.sourcefind.cn
+ENV VIRTUAL_ENV=/opt/slime-venv PATH=/opt/slime-venv/bin:$PATH \
+    PYTHONNOUSERSITE=1 PYTHONPATH="" PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    ROCM_HOME=/opt/dtk ROCM_PATH=/opt/dtk SGLANG_PLUGINS=hcu \
+    SGLANG_SKIP_SGL_KERNEL_VERSION_CHECK=1 \
+    LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/opt/hyhal/lib:/opt/dtk/.hyhal/rocm_smi/lib:/opt/dtk/.hyhal/lib \
+    IB_TYPE=shca NCCL_TOPO_FILE="" OMPI_MCA_btl_tcp_if_include="" \
+    NCCL_NET_PLUGIN=/opt/rccl-rdma-sharp-plugins/lib/librccl-net-shca.so
+
+WORKDIR /opt/slime-coding-rl
+RUN grep -qx '26.10' /opt/dtk/.info/version-dev && command -v hipcc && test -f "$NCCL_NET_PLUGIN" && \
+    python3.12 -m venv "$VIRTUAL_ENV" && \
+    echo /opt/hyhal/share/smi > "$VIRTUAL_ENV/lib/python3.12/site-packages/hyhal.pth" && \
+    sed -i '/^export NCCL_TOPO_FILE=/d; /^export OMPI_MCA_btl_tcp_if_include=/d' /root/.bashrc && \
+    printf '%s\n' 'case "$PATH" in /opt/slime-venv/bin|/opt/slime-venv/bin:*) ;; *) export PATH="/opt/slime-venv/bin:$PATH" ;; esac' >/etc/profile.d/zz-slime-venv.sh && \
+    printf '\n%s\n' '. /etc/profile.d/zz-slime-venv.sh' | tee -a /etc/bash.bashrc /root/.bashrc >/dev/null
+
+# Pin native HCU packages separately so the public index cannot replace them with CUDA builds.
+RUN python -m pip install --no-index --no-cache-dir --no-deps --timeout 120 --retries 5 \
+    "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/db6/00d1278ae358b/uv-0.14.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=db600d1278ae358b79cad74f956e1e147a9d234303dbf67c2749bb9f0446bb66" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/d39/cff0448854b1a/torch-2.13.0+dtk2610.2612171705.g967fe3-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=d39cff0448854b1ae79e2dcd089dc4a925e206a78da184c01f453b092180192a" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_release/dtk2610/+f/a62/ce8cdcc023c3d/torchvision-0.28.0+dtk2610.torch2130.2610212003.gac691b-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#sha256=a62ce8cdcc023c3d2535c9796a24e9b2a68cc2a1ffb3189e774a96204d0f709c" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_release/dtk2610/+f/b3f/bc94fa3580d18/torchaudio-2.11.0+dtk2610.torch2130.2610221109.g1da530-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=b3fbc94fa3580d18d9621e62cbf57b57752593f57918704129f35dbb7d07614f" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/53a/97b8fd5985a7b/triton-3.7.0+dtk2610.torch2130.2612162058.gbda45a-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#sha256=53a97b8fd5985a7b54713d4641c803c3843133d95f996e7e252a67df94893d9b" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_release/dtk2610/+f/f1c/e69c32f261353/apex-1.7.0+dtk2610.torch2130.2610221147.gfa848d-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=f1ce69c32f2613539b61eba048ab89c924cca4be492a1c2017819e5ca12f9803" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/327/f7cc1ecba5bd2/flash_attn-2.8.4+dtk2610.torch2130.2612211503.gc26a06-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#sha256=327f7cc1ecba5bd2065e0121f74fb13eaa57683ac7a0a16594382cba00c67118"
+RUN python -m pip install --no-index --no-cache-dir --no-deps --timeout 120 --retries 5 \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/409/379b555809992/transformer_engine-2.19.0.dev0+dtk2610.torch2130.2612161737.ga16376-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=409379b55580999238c6d9e911adffa6336192b32b34cc2146d715683da2af07" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/1e2/4d3a8694b8e71/fast_hadamard_transform-1.1.0+dtk2610.torch2130.2611301837.gbbc1b22-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=1e24d3a8694b8e712c1c3857ac784977d3ae4b341348964697a2a2b1ef28f61d" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/842/8234324836d1a/aiter-0.1.9+dtk2610.torch2130.2612211059.gfa1957-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#sha256=8428234324836d1adc9d81ddea357cd65b9553486bd0b2fe91969f95b32a2ed1" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/498/8c404346c11b9/flash_mla-1.2.0+dtk2610.torch2130.2612181034.g53b20f-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#sha256=4988c404346c11b9747749dc478feda4b4b8aaae950aea230c9143c07d507637" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/d09/fb905d47ebaa5/deepgemm-2.1.0+dtk2610.torch2130.2612211626.gb5a6e3-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl#sha256=d09fb905d47ebaa50ed21f6c4b18dfbf1f00334eba952c3b2b9b51df182918a9" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/9e6/840daf991e84f/lightop-0.6.0+dtk2610.torch2130.2612211225.g51b22b-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl#sha256=9e6840daf991e84ff474a0328f769b03daac876e4939ed803920b36ad94b9ebd" \
+    "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/abe/5e5c23964e88e/awex-0.8.1-py3-none-any.whl#sha256=abe5e5c23964e88e1b268274a9d7e64dd52809349e2c87aef703b347ba8c67d7" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/a3b/d6a5af63e3926/torch_memory_saver-0.0.10+dtk2610.torch2130.2611160941.g4ab48c-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl#sha256=a3bd6a5af63e3926043b7d3c9d67ad96e027ed5965407734225a321768c81a97" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/04c/963fc7a876ad3/hip_dsa-0.1.0+dtk2610.torch2130.2612040951.gd789a7-cp312-cp312-linux_x86_64.whl#sha256=04c963fc7a876ad3a35d95e32dc56d660a8fe5cb4e46c4475259637e5e5502cd" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/6a5/2c25e3970c587/causal_conv1d-1.5.4+dtk2610.torch2130.2612161924.g120596-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl#sha256=6a52c25e3970c587b5af9e12affd0124257a7496a547e1828eab5fd25e853571" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/de2/988fbef3c9027/nvidia_resiliency_ext-0.7.0+dtk2610.torch2130.2611241457.g887e2d-cp312-cp312-linux_x86_64.whl#sha256=de2988fbef3c90276fa68c143c3f5ae432e4fb6e3f3a94d0ad5b31b162deb8e7" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/9b1/712faa8c6cba6/tilelang-0.1.15+dtk2610.torch2130.2612190933.gd90734-cp39-abi3-linux_x86_64.whl#sha256=9b1712faa8c6cba69be528e7b5d31442b4364c0bbc332399a8aa10b967a1d903" \
+    "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/dcf/405d81f542639/flash_linear_attention-0.5.2-py3-none-any.whl#sha256=dcf405d81f5426393b59037097aa700d0f4a841465d5028d5aa543f4502f2400"
+RUN python -m pip install --no-index --no-cache-dir --no-deps --timeout 120 --retries 5 \
+    "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/5e8/30c85bad3d0d3/fla_core-0.5.2-py3-none-any.whl#sha256=5e830c85bad3d0d34677f98ac7074d08687a3756f0f0499d95ceb96eb6920761" \
+    "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/350/5e37443662012/sglang-0.5.22-cp312-cp312-manylinux_2_34_x86_64.whl#sha256=3505e3744366201296f94d244b3e7d3b0bb91b69726dc15e994070adb338ea2f" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/3db/6e8761209eb5b/sgl_kernel-0.1.0+dtk2610.torch2130.2612211431.g16cfbe-cp312-cp312-linux_x86_64.whl#sha256=3db6e8761209eb5bcf2d9985050281bf497be6a735a801d05a2cc890b466e640" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/a91/f6b5b9c7abe86/hcu_adapter-0.1.0+dtk2610.torch2130.2612211431.g16cfbe-py3-none-any.whl#sha256=a91f6b5b9c7abe8626c4d395cafee3f67851564c93483625da7b796f308a84e1" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/7a2/514ebb858961a/hcu_sglang_plugin-0.5.22+hcu.2612212002.g376b99-py3-none-any.whl#sha256=7a2514ebb858961ac57910c675add059ad2e7c0ded18b6a89fadeb77cf5d1b11" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/7c3/fe990b015ba7d/vllm-0.33.0+dtk2610.torch2130.2612071457.g3e7a4f-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl#sha256=7c3fe990b015ba7dfc8630333de780e5124da67ef78952606d65a604c8629815" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/487/111747fbf89d5/flash_kda-0.0.1+dtk2610.torch2130.2612140945.ga248c4-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl#sha256=487111747fbf89d510887508c5ee4f6b11aeedadab750ab674dc4b2a8d147fa3" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/e3e/6a1490385357e/boltops-0.1.0+dtk2610.2612150806.g3e54f8-py3-none-any.whl#sha256=e3e6a1490385357e9c3188800fa0ac5de16203f49340b2cbab4fe268af4f26c9" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/72f/e2d023c12292a/fastsafetensors-0.3.2+dtk2610.torch2130.2611101307.g2a321f-cp312-cp312-linux_x86_64.whl#sha256=72fe2d023c12292a3c594ba477a9fe8dbb83798928eb4f224487a8efa6e77e68" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/0e9/c7802ddbe9f6f/nixl-1.3.0+dtk2610.torch2130.2611201759.g3a1311-cp312-cp312-linux_x86_64.whl#sha256=0e9c7802ddbe9f6fb10b88fdc9ab557f2428e55fee1409a58fa07015b46c6e34" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/464/6ff6565270dfa/lmcache-0.5.6+dtk2610.torch2130.2611101423.g3e11e1-cp312-cp312-linux_x86_64.whl#sha256=4646ff6565270dfa0e761cd2c7ffb4410c0cc434da577aca052eb19f3a1eee6d" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/8f8/2a8d72be81710/sageattention_das-0.1.0+dtk2610.torch2130.2612141007.gc401da-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl#sha256=8f82a8d72be817101aac8d4a4767717da37d86c4123eb2ccee5aef06c1760ab4"
+RUN python -m pip install --no-index --no-cache-dir --no-deps --timeout 120 --retries 5 \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/205/9e9c3eaa720ee/deep_ep_shca-1.1.1+dtk2610.torch2130.2612211710.g448a9f-cp312-cp312-linux_x86_64.whl#sha256=2059e9c3eaa720eebf04a1a59e8865b07961ac69a30885dcac966c47c398e5ba" \
+    "${SOURCEFIND_WHEEL_ROOT}/das_nightly/dtk2610/+f/1d4/048ac6fe6ca55/mooncake_transfer_engine_shca-0.3.14+dtk2610.2612171607.g9d3cf9-cp312-cp312-manylinux_2_35_x86_64.whl#sha256=1d4048ac6fe6ca55f7c6962956acf8b9d1909cc14555fc683a263eaa400f958a" \
+    "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/5c7/c007c2eb13bb2/mbridge-0.15.1-py3-none-any.whl#sha256=5c7c007c2eb13bb2d0ce9bd6b313537024d0a7fad52179ff367635eafe5cd4cd"
+
+# Resolve Python dependencies against SourceFind while preserving the native libraries.
+ARG SOURCEFIND_INDEX_URL=https://pypi.sourcefind.cn/open/pypi/+simple/
+RUN python -m pip list --format=freeze | cut -d= -f1 > /tmp/hcu-packages && \
+    UV_HTTP_TIMEOUT=160 UV_HTTP_RETRIES=7 UV_CONCURRENT_DOWNLOADS=6 \
+    uv pip install --python "$VIRTUAL_ENV/bin/python" --system-certs --no-cache \
+        --default-index "$SOURCEFIND_INDEX_URL" --excludes /tmp/hcu-packages \
+        accelerate==1.14.0 datasets==5.0.1 einops==0.8.2 huggingface-hub==1.31.0 \
+        msgspec==0.21.1 numpy==1.26.0 omegaconf==2.3.1 hydra-core==1.3.6 \
+        peft==0.19.1 safetensors==0.8.0 sentencepiece==0.2.1 torchdata==0.11.0 \
+        transformers==5.19.0 'ray[default]==2.59.0' 'fastapi[standard]==0.136.3' \
+        uvicorn==0.52.4 uvloop==0.22.1 aiofiles==25.1.0 aiohttp==3.14.5 \
+        'httpx[http2]==0.28.1' prometheus-client==0.25.0 psutil==7.2.2 setproctitle==1.3.7 \
+        tensorboardX==2.6.5 wandb==0.27.2 PyYAML==6.0.3 pydantic==2.13.4 \
+        python-dotenv==1.2.3 orjson==3.11.9 pybase64==1.4.3 regex==2026.9.3 \
+        requests==2.34.2 rich==14.2.0 tabulate==0.10.0 tenacity==9.1.4 tqdm==4.70.0 \
+        absl-py==2.5.1 anthropic apache-tvm-ffi==0.1.11 blobfile==3.0.0 blosc build \
+        cachetools cbor2 cloudpickle==3.1.2 colorama colorlog compressed-tensors==0.17.0 \
+        cuda-bindings==13.4.4 deepseek-recipe==0.2.0 defusedxml depyf==0.20.0 diffusers \
+        diskcache distro easydict filelock fsspec gguf grpcio==1.78.0 grpcio-reflection==1.78.0 \
+        grpcio-tools==1.78.0 h5py ijson importlib-metadata interegular ipython json5 \
+        'kernels>=0.14.1,<0.15' lark litellm==1.103.0 'llguidance>=1.7.6,<2' lm-format-enforcer \
+        mathruler==0.1.0 'mistral-common>=1.11.5' ml-dtypes==0.5.4 modelscope msgpack networkx \
+        ninja==1.11.1 nltk numba==0.65.0 nvdlfw-inspect nvidia-cutlass-dsl==4.8.1 nvidia-ml-py \
+        openai==2.33.0 openai-agents==0.14.8 openai-harmony==0.0.4 opentelemetry-sdk \
+        opentelemetry-exporter-otlp opentelemetry-semantic-conventions-ai oss-harmony outlines-core \
+        'pandas<3' partial-json-parser pebble pillow prometheus-fastapi-instrumentator \
+        prettytable py-spy pyarrow==25.0.1 'pybind11>=3.0.1' py-cpuinfo pylatexenc==2.11 pytest \
+        'python-dateutil<3' python-json-logger python-multipart 'pyzmq>=25.1.2' qwen-vl-utils \
+        redis scipy setuptools==79.0.1 setuptools-rust setuptools-scm sglang-router==0.3.2 \
+        soundfile==0.13.1 'sympy>=1.13.3' tensordict tiktoken timeout-decorator timm==1.0.25 \
+        tml-renderers==0.1.0 tokenizers==0.23.2 typing-extensions watchfiles wheel xgrammar==0.2.8 \
+        xxhash 'z3-solver>=4.13,<4.15.5' zstandard werkzeug && \
+    rm /tmp/hcu-packages
+
+# Install the compiler and BLAS updates used for SHCA builds.
+ARG AICC_RESOURCE_SERVER_URL
+ARG AICC_VERSION=2.0.0+dtk2610.2612211856.g563e1c
+RUN : "${AICC_RESOURCE_SERVER_URL:?Provide the toolchain server URL}" && \
+    cd /tmp && curl -fsSL --retry 4 "$AICC_RESOURCE_SERVER_URL/ai_cc/Nightly/hcu_llvm_installer.sh" -o aicc.sh && \
+    echo 'a15a34c77b3d5372805f99d62d4f9bbf13c9b7f1324958b2aa581eebd3e56067  aicc.sh' | sha256sum -c - && \
+    RESOURCE_SERVER_URL="$AICC_RESOURCE_SERVER_URL" bash aicc.sh --version "$AICC_VERSION" --dtk-dir /opt/dtk && \
+    grep -F "$AICC_VERSION" /opt/dtk/hcu_llvm.info && \
+    /opt/dtk/aillvm/bin/clang-22 --version | awk 'NR == 1 {print $1, $2, $3}' && rm aicc.sh
+# The pinned BLAS installer hardcodes its archive host. Use the configured mirror after verification.
+RUN cd /tmp && curl -fsSL --retry 4 "$AICC_RESOURCE_SERVER_URL/Jenkins/CI_scripts/dtk_blas_cut_installer.sh" -o blas.sh && \
+    echo 'c2612aca68b200add5af6bbc033255af2842afcbd1aef2bdf4e7ee68d35acb2e  blas.sh' | sha256sum -c - && \
+    sed -i 's|^NIGHTLY_BASE=.*|NIGHTLY_BASE="${AICC_RESOURCE_SERVER_URL%/}/dtk-archived/nightly"|' blas.sh && \
+    bash blas.sh --dtk-dir /opt/dtk && grep -F '26.10' /opt/dtk/blas_cut.info && rm blas.sh
+RUN python -c 'from importlib.metadata import version as v; \
+    assert v("torch") == "2.13.0+dtk2610.2612171705.g967fe3"; \
+    assert v("sglang") == "0.5.22" and v("sgl-kernel") == v("hcu-adapter"); \
+    assert v("hcu-sglang-plugin").startswith("0.5.22+hcu."); \
+    assert v("triton").startswith("3.7.0+dtk2610.torch2130."); \
+    assert v("fla-core") == v("flash-linear-attention") == "0.5.2"; \
+    assert v("mbridge") == "0.15.1"'
+CMD ["/bin/bash"]
+
+FROM stack AS overlay
+WORKDIR /opt/slime-venv/lib/python3.12/site-packages
+COPY docker/coding-rl/sglang-base.patch /tmp/slime/
+RUN git apply -p2 --whitespace=error /tmp/slime/sglang-base.patch && \
+    mkdir -p /overlay && \
+    awk '/^\+\+\+ b\/python\// {print substr($2,10)}' /tmp/slime/sglang-base.patch | sort -u > /tmp/changed && \
+    test -s /tmp/changed && xargs -a /tmp/changed python3 -m py_compile && \
+    xargs -a /tmp/changed cp --parents -t /overlay
+
+FROM stack AS hcu
+ARG SOURCEFIND_WHEEL_ROOT=https://pypi.sourcefind.cn
+LABEL org.opencontainers.image.title="Slime HCU (SGLang 0.5.22)"
+ENV SGLANG_USE_CAUSAL_CONV1D=0 \
+    RAY_worker_register_timeout_seconds=300 \
+    SGLANG_KV_LAYOUT_HCU_FA=0 \
+    SGLANG_RETURN_ORIGINAL_LOGPROB=0 \
+    ROLLOUT_DATA_TRANSPORT=object-store
+WORKDIR /opt/slime-coding-rl
+RUN python3 -m pip install --no-index --no-cache-dir --no-deps --timeout 120 --retries 5 \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/405/5a7a60293ffee/ray-2.59.0-cp312-cp312-manylinux2014_x86_64.whl#sha256=4055a7a60293ffee41005ab9b3ed9933e0f9b5d8450b214f3c0a7b1de5503f0e" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/98f/07d4e7f9c95b4/sunabako-0.1.2-py3-none-manylinux_2_28_x86_64.whl#sha256=98f07d4e7f9c95b468092ad4595d27890740670f2f60d4f80baf6d559a5fa34e" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/3b8/0f409bef00941/codetiming-1.4.0-py3-none-any.whl#sha256=3b80f409bef00941a9755c5524071ce2f72eaa4520f4bc35b33869cde024ccbd" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/c97/688d9097f4949/straw_queue-0.1.5-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=c97688d9097f4949807986f317e6ededfdd4a395fbdd7bf65ce2bd6c21121cb8" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/f80/390747a2a0ff2/markdown-3.11.2-py3-none-any.whl#sha256=f80390747a2a0ff2ba54da074ce4f862f72a6685f608cd2637b646a6d83993f5" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/727/9316dcb6bd5bc/tensorboard-2.21.0-py3-none-any.whl#sha256=7279316dcb6bd5bc391d623dea841531299cde1887310e8133bc34a996d32255" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/ef6/87163c24185ae/tensorboard_data_server-0.7.2-py3-none-manylinux_2_31_x86_64.whl#sha256=ef687163c24185ae9754ed5650eb5bc4d84ff257aabdc33f0cc6f74d8ba54530" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/284/d59c4656e5a04/bracex-3.2.2-py3-none-any.whl#sha256=284d59c4656e5a0421ff691402074bd5847049d50410535764a2c522a47095bc" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/ba8/5ff49b5b7e0f1/connectrpc-0.12.1-py3-none-any.whl#sha256=ba85ff49b5b7e0f1b16d07b35a05e39ce92c1a7116a7ed1a271c76393323cd07" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/fae/437d0de051c63/e2b-2.63.0-py3-none-any.whl#sha256=fae437d0de051c633e6854260d94c178d7155711387375b5a447b326efdda065" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/c64/8ecf56b3ffdb6/e2b_dockerfile_utils-0.1.1-py3-none-any.whl#sha256=c648ecf56b3ffdb6d91469580850f4691f019cb2c925405e776ad36b761204f1" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/7f8/e30403f3dd8bf/mdit_py_plugins-0.7.0-py3-none-any.whl#sha256=7f8e30403f3dd8bfe3afcdcbc6e61066d3f2e714167507b9c26eb385ec399353" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/68d/ca0caa0b1d1b8/memray-1.20.0-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl#sha256=68dca0caa0b1d1b8474ee54efb98eeb33f548d28bb246113caac45125da7b9c3" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/2ab/a52a2d0174879/protobuf_py-0.6.0-py3-none-any.whl#sha256=2aba52a2d017487901cb4b8a7983e64a7bd369128c2ca86cafa4dd03da31012e" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/ccd/db3a74691fc03/protobuf_py_ext-0.6.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=ccddb3a74691fc03c24c598940da3c5dfeb4b1df122b02ec095fd72373706003" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/699/662fca52a1595/pyqwest-0.12.0-cp311-abi3-manylinux_2_28_x86_64.whl#sha256=699662fca52a1595a1ed9c169816b7654c0b28308b9284091e96bbc79b8e408f" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/267/375fd402dc8d9/textual-8.2.8-py3-none-any.whl#sha256=267375fd402dc8d981457212efa71f0e3365fd17bba144ba9bb3ed7563cb374a" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/952/bab83c75c2338/wcmatch-11.2-py3-none-any.whl#sha256=952bab83c75c233836007a69550a3a8753cf06964c1eb3b84ff11ad5bff1c272" \
+        "${SOURCEFIND_WHEEL_ROOT}/open/pypi/+f/504/d1399b7fb91df/blake3-1.0.8-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=504d1399b7fb91dfe5c25722d2807990493185faa1917456455480c36867adb5" && \
+    python3 -c 'from importlib.metadata import version; from straw.coordinator import Coordinator; assert version("straw-queue") == "0.1.5" and hasattr(Coordinator, "yield_tasks")'
+COPY --from=overlay /overlay/ /opt/slime-venv/lib/python3.12/site-packages/
+
+# Preserve all four GPU architectures when converting the pinned HIP bundles to zlib.
+RUN printf '%s\n' \
+    '"""Repack only the pinned vLLM DTK wheel'\''s 14 HIP bundles for DTK 26.10.' \
+    '' \
+    'The original compressed section has no room for four zlib targets. Keep the' \
+    'existing code, dynamic symbols, data, and their virtual addresses unchanged.' \
+    'Move .hip_fatbin to a new read-only PT_LOAD, put the larger program header' \
+    'table in the old (read-only) section'\''s space, and retarget the HIP wrappers.' \
+    '"""' \
+    'import base64' \
+    'import csv' \
+    'import hashlib' \
+    'import json' \
+    'import struct' \
+    'import subprocess' \
+    'import sysconfig' \
+    'import tempfile' \
+    'import zlib' \
+    'from pathlib import Path' \
+    '' \
+    'import zstandard' \
+    '' \
+    'SOURCE = "54dc77c8d820cb7562aacc3497daceed34c7059168d50c5d207e54d8125e59cf"' \
+    'LIBRARY = "vllm/_rocm_C.abi3.so"' \
+    'TARGETS = {"hipv4-amdgcn-amd-amdhsa--" + arch for arch in ("gfx928", "gfx92a", "gfx936", "gfx938")}' \
+    'TARGETS.add("host-x86_64-unknown-linux--")' \
+    'ALIGN = 4096' \
+    'COUNT = 14' \
+    'PH = struct.Struct("<II6Q")' \
+    'SH = struct.Struct("<II4QII2Q")' \
+    'RELA = struct.Struct("<QQq")' \
+    'CCOB = struct.Struct("<4sHHII8s")' \
+    'PT_LOAD, PT_PHDR, PF_R, R_X86_64_RELATIVE = 1, 6, 4, 8' \
+    '' \
+    '' \
+    'def require(condition, reason):' \
+    '    if not condition:' \
+    '        raise ValueError(reason)' \
+    '' \
+    '' \
+    'def align(n):' \
+    '    return (n + ALIGN - 1) // ALIGN * ALIGN' \
+    '' \
+    '' \
+    'def read_elf(blob):' \
+    '    phoff, shoff = struct.unpack_from("<QQ", blob, 32)' \
+    '    phsize, nph, shsize, nsh, names_idx = struct.unpack_from("<5H", blob, 54)' \
+    '    require((phsize, shsize) == (PH.size, SH.size), "unexpected ELF64 layout")' \
+    '    phdrs = list(PH.iter_unpack(blob[phoff:phoff + phsize * nph]))' \
+    '    headers = list(SH.iter_unpack(blob[shoff:shoff + shsize * nsh]))' \
+    '    names = headers[names_idx][4]' \
+    '    sections = {}' \
+    '    for i, header in enumerate(headers):' \
+    '        pos = names + header[0]' \
+    '        name = blob[pos:blob.index(b"\0", pos)].decode()' \
+    '        sections[name] = (shoff + i * SH.size, *header[3:6])  # header offset, VA, file offset, size' \
+    '    return phdrs, sections' \
+    '' \
+    '' \
+    'def wrappers(blob, sections):' \
+    '    """Read the RELA entries for the bundle pointer in each 24-byte HIP wrapper."""' \
+    '    _, first, offset, size = sections[".hipFatBinSegment"]' \
+    '    _, fat, _, length = sections[".hip_fatbin"]' \
+    '    _, _, start, total = sections[".rela.dyn"]' \
+    '    require(size == COUNT * 24, "unexpected HIP wrapper count")' \
+    '    expected = set(range(first + 8, first + size, 24))' \
+    '    result = {}' \
+    '    for slot in range(start, start + total, RELA.size):' \
+    '        target, kind, addr = RELA.unpack_from(blob, slot)' \
+    '        if target in expected or fat <= addr < fat + length:' \
+    '            require(target in expected and kind == R_X86_64_RELATIVE and fat <= addr < fat + length,' \
+    '                    "unexpected reference to .hip_fatbin")' \
+    '            wrapper = offset + target - first - 8' \
+    '            require(blob[wrapper:wrapper + 4] == b"FPIH", "unexpected HIP wrapper")' \
+    '            result[addr - fat] = slot + 16  # Elf64_Rela.r_addend' \
+    '            expected.remove(target)' \
+    '    require(not expected and len(result) == COUNT, "missing or duplicate HIP bundle reference")' \
+    '    return result' \
+    '' \
+    '' \
+    'def unpack(section, offset, fmt):' \
+    '    magic, version, method, size, raw_size, digest = CCOB.unpack_from(section, offset)' \
+    '    require((magic, version, method) == (b"CCOB", 2, fmt), "unexpected CCOB header")' \
+    '    compressed = section[offset + CCOB.size:offset + size]' \
+    '    if fmt == 1:' \
+    '        raw = zstandard.ZstdDecompressor().decompress(compressed, max_output_size=raw_size)' \
+    '    else:' \
+    '        raw = zlib.decompress(compressed)' \
+    '    require(len(raw) == raw_size and raw.startswith(b"__CLANG_OFFLOAD_BUNDLE__"), "invalid bundle")' \
+    '    return raw, digest, size' \
+    '' \
+    '' \
+    'def repack(original):' \
+    '    require(hashlib.sha256(original).hexdigest() == SOURCE, "unrecognized vLLM binary, check wheel pin")' \
+    '    phdrs, sections = read_elf(original)' \
+    '    header, va, off, size = sections[".hip_fatbin"]' \
+    '    refs = wrappers(original, sections)' \
+    '    require(phdrs[0][0] == PT_PHDR and phdrs[1][:4] == (PT_LOAD, PF_R, 0, 0)' \
+    '            and va == off and off + size <= phdrs[1][5], "expected .hip_fatbin in first read-only segment")' \
+    '    start = align(len(original))' \
+    '    addr = align(max(p[3] + p[6] for p in phdrs if p[0] == PT_LOAD))' \
+    '    blob = bytearray(original)' \
+    '    section = bytearray()' \
+    '    for pos, slot in sorted(refs.items()):' \
+    '        raw, digest, _ = unpack(original, off + pos, 1)' \
+    '        compressed = zlib.compress(raw, 9)' \
+    '        section.extend(bytes(align(len(section)) - len(section)))' \
+    '        struct.pack_into("<Q", blob, slot, addr + len(section))' \
+    '        # CCOB v2 hashes the uncompressed bytes, which stay identical.' \
+    '        section.extend(CCOB.pack(b"CCOB", 2, 0, CCOB.size + len(compressed), len(raw), digest))' \
+    '        section.extend(compressed)' \
+    '' \
+    '    phdrs.append((PT_LOAD, PF_R, start, addr, addr, len(section), len(section), ALIGN))' \
+    '    table_size = len(phdrs) * PH.size' \
+    '    require(table_size <= size, "insufficient room for program headers")' \
+    '    phdrs[0] = (PT_PHDR, PF_R, off, va, va, table_size, table_size, 8)' \
+    '    struct.pack_into("<Q", blob, 32, off)' \
+    '    struct.pack_into("<H", blob, 56, len(phdrs))' \
+    '    blob[off:off + size] = bytes(size)' \
+    '    for i, phdr in enumerate(phdrs):' \
+    '        PH.pack_into(blob, off + PH.size * i, *phdr)' \
+    '    struct.pack_into("<QQQ", blob, header + 16, addr, start, len(section))' \
+    '    blob.extend(bytes(start - len(blob)))' \
+    '    blob.extend(section)' \
+    '    return blob' \
+    '' \
+    '' \
+    'def verify(original, rebuilt):' \
+    '    """Verify the final ELF mapping and all target bytes through the registered pointers."""' \
+    '    old_ph, old = read_elf(original)' \
+    '    new_ph, new = read_elf(rebuilt)' \
+    '    require(old_ph[1:] == new_ph[1:-1], "original load segments changed")' \
+    '    _, va, off, size = new[".hip_fatbin"]' \
+    '    require(new_ph[-1] == (PT_LOAD, PF_R, off, va, va, size, size, ALIGN), "incorrect mapping")' \
+    '    phoff, = struct.unpack_from("<Q", rebuilt, 32)' \
+    '    length = len(new_ph) * PH.size' \
+    '    require(new_ph[0] == (PT_PHDR, PF_R, phoff, phoff, phoff, length, length, 8)' \
+    '            and phoff + length <= new_ph[1][5], "invalid program header mapping")' \
+    '    require(off == align(len(original)) and off + size == len(rebuilt)' \
+    '            and va == align(max(p[3] + p[6] for p in old_ph if p[0] == PT_LOAD)),' \
+    '            "unaligned or overlapping HIP segment")' \
+    '    before = {slot: pos for pos, slot in wrappers(original, old).items()}' \
+    '    with tempfile.TemporaryDirectory() as tmp:' \
+    '        path = Path(tmp) / "bundle.hip"' \
+    '        for pos, slot in wrappers(rebuilt, new).items():' \
+    '            raw, digest, length = unpack(rebuilt, off + pos, 0)' \
+    '            prior, old_digest, _ = unpack(original, old[".hip_fatbin"][2] + before[slot], 1)' \
+    '            require((raw, digest) == (prior, old_digest), "device code or host entry changed")' \
+    '            path.write_bytes(rebuilt[off + pos:off + pos + length])' \
+    '            targets = subprocess.check_output(' \
+    '                ["/opt/dtk/llvm/bin/clang-offload-bundler", "--type=o", "--list", f"--input={path}"],' \
+    '                text=True,' \
+    '            ).splitlines()' \
+    '            require(len(targets) == len(TARGETS) and set(targets) == TARGETS, "missing offload target")' \
+    '    print(f"Verified {COUNT} bundles with identical contents: {sorted(TARGETS)}")' \
+    '' \
+    '' \
+    'def install():' \
+    '    site = Path(sysconfig.get_path("platlib"))' \
+    '    lib = site / LIBRARY' \
+    '    record, = site.glob("vllm-*.dist-info/RECORD")' \
+    '    original = lib.read_bytes()' \
+    '    rebuilt = repack(original)' \
+    '    verify(original, rebuilt)' \
+    '    digest = hashlib.sha256(rebuilt)' \
+    '    # Keep the installed wheel inventory consistent and retain the upstream digest.' \
+    '    with record.open(newline="") as f:' \
+    '        rows = list(csv.reader(f))' \
+    '    entry, = [row for row in rows if row[0] == LIBRARY]' \
+    '    entry[1:] = ["sha256=" + base64.urlsafe_b64encode(digest.digest()).decode().rstrip("="), str(len(rebuilt))]' \
+    '    lib.write_bytes(rebuilt)' \
+    '    with record.open("w", newline="") as f:' \
+    '        csv.writer(f).writerows(rows)' \
+    '    info = {"original_sha256": SOURCE, "installed_sha256": digest.hexdigest(), "targets": sorted(TARGETS)}' \
+    '    (site / "vllm/hip-bundles.json").write_text(json.dumps(info, indent=2) + "\n")' \
+    '    print("Repacked vLLM extension:", digest.hexdigest())' \
+    '' \
+    '' \
+    'if __name__ == "__main__":' \
+    '    install()' > repack_vllm.py
+RUN HCU_ADAPTER_HOST=none python3 -B repack_vllm.py
+
+# Install and test page_first_direct transfers for KV, MTP and GDN state.
+RUN printf '%s\n' \
+    '"""Fix the two page_first_direct adapters in HCU sgl_kernel g16cfbe.' \
+    '' \
+    'Run with --install [path/to/sgl_kernel/kvcacheio.py] during image build.' \
+    'Importing this module does not register hooks or modify any installed package.' \
+    '"""' \
+    '' \
+    'import argparse' \
+    'import hashlib' \
+    'import importlib.util' \
+    'import inspect' \
+    'from pathlib import Path' \
+    '' \
+    '' \
+    'def _copy_hicache_direct(host, layers, host_ids, device_ids, page_size, layer_id=None):' \
+    '    """Map flat token IDs to [page, layer, offset, ...] on the host.' \
+    '' \
+    '    SGLang packs all K layers (including MTP), then all V layers. Each GDN' \
+    '    conv or temporal state has a single host tensor and a page size of one.' \
+    '    A layer_id selects a single layer for H2D. D2H transfers every layer.' \
+    '    """' \
+    '    import torch' \
+    '' \
+    '    if page_size <= 0 or not host or not layers:' \
+    '        raise ValueError("Expected positive page size and nonempty buffer lists")' \
+    '    h = host_ids.to(device="cpu", dtype=torch.long).reshape(-1)' \
+    '    d = device_ids.to(device="cpu", dtype=torch.long).reshape(-1)' \
+    '    if h.numel() != d.numel():' \
+    '        raise ValueError("HiCache source and destination lengths differ")' \
+    '    if not h.numel():' \
+    '        return' \
+    '' \
+    '    # Copy contiguous runs within each page on the caller'\''s transfer stream.' \
+    '    # A slice of a single page/layer is a view, even for non-adjacent pages.' \
+    '    # Never flatten host[:, layer] into a writable copy.' \
+    '    cuts = (h[1:] % page_size == 0) | (h.diff() != 1) | (d.diff() != 1)' \
+    '    starts = [0] + (cuts.nonzero().flatten() + 1).tolist()' \
+    '    ends = starts[1:] + [h.numel()]' \
+    '    runs = [' \
+    '        (*divmod(hs, page_size), ds, end - start)' \
+    '        for hs, ds, start, end in zip(h[starts].tolist(), d[starts].tolist(), starts, ends)' \
+    '    ]' \
+    '' \
+    '    to_device = layer_id is not None' \
+    '    n_layers = host[0].size(1)' \
+    '    if len(layers) != len(host) * (1 if to_device else n_layers):' \
+    '        raise ValueError("Unexpected HiCache buffer count for packed layers")' \
+    '    if to_device and not 0 <= layer_id < n_layers:' \
+    '        raise IndexError("Invalid HiCache host layer")' \
+    '    if (' \
+    '        h.min().item() < 0 or h.max().item() >= min(t.size(0) for t in host) * page_size' \
+    '        or d.min().item() < 0 or d.max().item() >= min(t.size(0) for t in layers)' \
+    '    ):' \
+    '        raise IndexError("HiCache token outside host or device pool")' \
+    '' \
+    '    for i, device in enumerate(layers):' \
+    '        group, layer = (i, layer_id) if to_device else divmod(i, n_layers)' \
+    '        pages = host[group]' \
+    '        if (' \
+    '            pages.shape[1:3] != (n_layers, page_size)' \
+    '            or pages.shape[3:] != device.shape[1:]' \
+    '            or pages.dtype != device.dtype' \
+    '        ):' \
+    '            raise ValueError(' \
+    '                f"Unsupported HiCache page or token layout: {pages.shape} {pages.dtype}, "' \
+    '                f"{device.shape} {device.dtype}, page_size={page_size}"' \
+    '            )' \
+    '        for page, offset, slot, count in runs:' \
+    '            cpu = pages[page, layer, offset : offset + count]' \
+    '            dev = device[slot : slot + count]' \
+    '            dst, src = (dev, cpu) if to_device else (cpu, dev)' \
+    '            dst.copy_(src, non_blocking=True)' \
+    '' \
+    '' \
+    'def transfer_kv_per_layer_direct_pf_lf(' \
+    '    src_ptrs, dst_ptrs, src_indices, dst_indices, layer_id, page_size' \
+    '):' \
+    '    _copy_hicache_direct(' \
+    '        src_ptrs, dst_ptrs, src_indices, dst_indices, page_size, layer_id' \
+    '    )' \
+    '' \
+    '' \
+    'def transfer_kv_all_layer_direct_lf_pf(' \
+    '    src_ptrs, dst_ptrs, src_indices, dst_indices, page_size' \
+    '):' \
+    '    _copy_hicache_direct(dst_ptrs, src_ptrs, dst_indices, src_indices, page_size)' \
+    '' \
+    '' \
+    'def install(filename):' \
+    '    if filename == "auto":' \
+    '        spec = importlib.util.find_spec("sgl_kernel")' \
+    '        if spec is None or not spec.origin:' \
+    '            raise RuntimeError("sgl_kernel not found in the build environment")' \
+    '        filename = Path(spec.origin).with_name("kvcacheio.py")' \
+    '    path = Path(filename)' \
+    '    source = path.read_text(encoding="utf-8")' \
+    '    replacement = "\n\n".join(' \
+    '        inspect.getsource(fn)' \
+    '        for fn in (' \
+    '            _copy_hicache_direct,' \
+    '            transfer_kv_per_layer_direct_pf_lf,' \
+    '            transfer_kv_all_layer_direct_lf_pf,' \
+    '        )' \
+    '    )' \
+    '    if replacement in source:' \
+    '        return' \
+    '    start = source.index("def transfer_kv_per_layer_direct_pf_lf(")' \
+    '    end = source.index("\n\n\ndef _default_mla_block_quota(", start) + 1' \
+    '    if hashlib.sha256(source[start:end].encode()).hexdigest() != (' \
+    '        "b2b0e27043c1ac4b2a01bb109ff67ec3f8d18617b72213101258cae161aaad50"' \
+    '    ):' \
+    '        raise RuntimeError("Unrecognized sgl_kernel direct adapters, refusing to overwrite")' \
+    '    patched = source[:start] + replacement + source[end:]' \
+    '    compile(patched, str(path), "exec")' \
+    '    path.write_text(patched, encoding="utf-8")' \
+    '' \
+    '' \
+    'def self_test(device):' \
+    '    """Check both directions against scalar copies, including untouched slots."""' \
+    '    import torch' \
+    '' \
+    '    # K and V with two target layers and one draft, then GDN conv and SSM.' \
+    '    for groups, page, shape, dtype in (' \
+    '        (2, 4, (2, 8), torch.bfloat16),' \
+    '        (1, 1, (7, 3), torch.bfloat16),' \
+    '        (1, 1, (2, 4, 4), torch.float32),' \
+    '    ):' \
+    '        slots = 5 * page' \
+    '        layers = 3' \
+    '        host = [' \
+    '            torch.zeros(' \
+    '                (5, layers, page, *shape), dtype=dtype, pin_memory=device != "cpu"' \
+    '            )' \
+    '            for _ in range(groups)' \
+    '        ]' \
+    '        expected = [torch.zeros_like(x) for x in host]' \
+    '        source = [' \
+    '            torch.randn(slots, *shape, dtype=dtype).to(device)' \
+    '            for _ in range(layers * groups)' \
+    '        ]' \
+    '        h = [4 * page + j for j in range(page)] + [0, 2 * page]' \
+    '        d = [page + j for j in range(page)] + [3 * page, 0]' \
+    '        hi, di = torch.tensor(h, dtype=torch.int32), torch.tensor(d)' \
+    '        for i, cpu in enumerate(expected):' \
+    '            for l in range(layers):' \
+    '                data = source[i * layers + l].cpu()' \
+    '                for x, y in zip(h, d):' \
+    '                    cpu[x // page, l, x % page].copy_(data[y])' \
+    '        transfer_kv_all_layer_direct_lf_pf(source, host, di, hi, page)' \
+    '        if device != "cpu":' \
+    '            torch.cuda.synchronize()' \
+    '        for actual, ref in zip(host, expected):' \
+    '            torch.testing.assert_close(actual, ref, rtol=0, atol=0)' \
+    '' \
+    '        for l in reversed(range(layers)):' \
+    '            restored = [torch.zeros_like(x) for x in source[::layers]]' \
+    '            transfer_kv_per_layer_direct_pf_lf(host, restored, hi, di, l, page)' \
+    '            for i, actual in enumerate(restored):' \
+    '                ref = torch.zeros_like(actual, device="cpu")' \
+    '                ref[d] = source[i * layers + l].cpu()[d]' \
+    '                torch.testing.assert_close(actual.cpu(), ref, rtol=0, atol=0)' \
+    '    print(f"HiCache direct K/V, MTP, conv and temporal copies passed on {device}")' \
+    '' \
+    '' \
+    'if __name__ == "__main__":' \
+    '    parser = argparse.ArgumentParser(description=__doc__)' \
+    '    parser.add_argument("--install", nargs="?", const="auto", metavar="KVCACHEIO")' \
+    '    parser.add_argument("--self-test", action="store_true")' \
+    '    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")' \
+    '    args = parser.parse_args()' \
+    '    if args.self_test:' \
+    '        self_test(args.device)' \
+    '    if args.install:' \
+    '        install(args.install)' \
+    '    elif not args.self_test:' \
+    '        parser.error("specify --install or --self-test")' > hicache_direct.py
+RUN HCU_ADAPTER_HOST=none python3 -B hicache_direct.py --install --self-test --device cpu
+
+# Run this probe in the finished image on an allocated HCU.
+RUN printf '%s\n' \
+    '"""Test the installed vLLM HIP extension on one allocated HCU."""' \
+    'import base64' \
+    'import csv' \
+    'import hashlib' \
+    'import json' \
+    'import subprocess' \
+    'import sys' \
+    'import sysconfig' \
+    'from pathlib import Path' \
+    '' \
+    '' \
+    'def check_install():' \
+    '    site = Path(sysconfig.get_path("platlib"))' \
+    '    library = "vllm/_rocm_C.abi3.so"' \
+    '    path = site / library' \
+    '    manifest = json.loads((site / "vllm/hip-bundles.json").read_text())' \
+    '    digest = hashlib.sha256(path.read_bytes())' \
+    '    record, = site.glob("vllm-*.dist-info/RECORD")' \
+    '    with record.open(newline="") as f:' \
+    '        entry, = [row for row in csv.reader(f) if row[0] == library]' \
+    '    value = base64.urlsafe_b64encode(digest.digest()).decode().rstrip("=")' \
+    '    if digest.hexdigest() != manifest["installed_sha256"] or entry[1:] != ["sha256=" + value, str(path.stat().st_size)]:' \
+    '        raise RuntimeError("vLLM library does not match manifest or wheel RECORD")' \
+    '    return manifest["targets"]' \
+    '' \
+    '' \
+    'def check_device():' \
+    '    targets = check_install()' \
+    '    import torch' \
+    '' \
+    '    arch = torch.cuda.get_device_properties(0).gcnArchName.split(":")[0]' \
+    '    if "hipv4-amdgcn-amd-amdhsa--" + arch not in targets:' \
+    '        raise RuntimeError(f"{arch} missing from {targets}")' \
+    '' \
+    '    import vllm._rocm_C  # noqa: F401' \
+    '' \
+    '    print("vllm._rocm_C import OK", arch)' \
+    '    torch.manual_seed(11)' \
+    '    for dtype in (torch.float16, torch.bfloat16):' \
+    '        weight = torch.randn(8, 1024, dtype=dtype, device="cuda") * 0.03' \
+    '        x = torch.randn(1, 1024, dtype=dtype, device="cuda") * 0.03' \
+    '        expected = x.cpu().float() @ weight.cpu().float().T' \
+    '        result = torch.ops._rocm_C.LLMM1(weight, x, 4)' \
+    '        torch.cuda.synchronize()' \
+    '        actual = result.cpu().float()' \
+    '        print("LLMM1", dtype, "max abs err", (actual - expected).abs().max().item())' \
+    '        torch.testing.assert_close(actual, expected, atol=0.001, rtol=0.01)' \
+    '    print("LLMM1 OK")' \
+    '' \
+    '' \
+    'if __name__ == "__main__":' \
+    '    if sys.argv[1:] == ["--device-test"]:' \
+    '        check_device()' \
+    '    else:' \
+    '        # A failed bundle registration can print a native error and still exit 0.' \
+    '        proc = subprocess.run([sys.executable, "-B", __file__, "--device-test"],' \
+    '                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)' \
+    '        print(proc.stdout, end="")' \
+    '        proc.check_returncode()' \
+    '        if "Unbundle Objects Error" in proc.stdout or "Failed to decompress input" in proc.stdout:' \
+    '            raise RuntimeError("DTK failed to load the HIP bundles")' > check_vllm.py
+
+RUN HCU_ADAPTER_HOST=none python3 -B -c 'from importlib.metadata import version; from agents import Agent, Runner, SQLiteSession; import blake3, e2b, memray, tensorboard; assert version("sglang") == "0.5.22" and version("hcu-sglang-plugin").startswith("0.5.22+hcu") and version("torch").startswith("2.13.0+dtk2610")'
+
+# Keep the mounted Slime/Megatron checkout and the SGLang wheel discoverable.
+RUN mkdir -p /opt/sglang-wheel && \
+    ln -s /opt/slime-venv/lib/python3.12/site-packages /opt/sglang-wheel/python && \
+    git config --system --add safe.directory /workspace/slime-das && \
+    git config --system --add safe.directory /workspace/slime-das/3rdparty/slime
+
+ENV SLIME_ROOT=/workspace/slime-das \
+    MEGATRON_LM_ROOT=/workspace/slime-das/3rdparty/Megatron-LM-das/3rdparty/Megatron-LM \
+    MEGATRON_BRIDGE_ROOT=/workspace/slime-das/3rdparty/Megatron-bridge-das/3rdparty/Megatron-Bridge \
+    SGLANG_ROOT=/opt/sglang-wheel \
+    SLIME_ALLOW_NUMPY_2=1 \
+    NO_VCS_VERSION=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/workspace/slime-das/3rdparty/slime:/workspace/slime-das:/workspace/slime-das/3rdparty/Megatron-LM-das:/workspace/slime-das/3rdparty/Megatron-LM-das/3rdparty/Megatron-LM:/workspace/slime-das/3rdparty/Megatron-bridge-das:/workspace/slime-das/3rdparty/Megatron-bridge-das/3rdparty/Megatron-Bridge/src:/workspace/slime-das/3rdparty/Megatron-bridge-das/hcu_megatron_bridge/src
+
+# The mounted workspace contains the slime-das checkout and training data.
+WORKDIR /workspace
+
+# Compatibility target for existing build commands.
+FROM hcu AS multi-agent

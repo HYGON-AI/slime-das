@@ -23,6 +23,14 @@ jobs:
         with:
           python-version: "3.10"
 
+      - name: Scan tracked files for private addresses and paths
+        run: |
+          python tools/check_public_files.py
+          python -m unittest discover -s tests -p test_public_files.py
+
+      - name: Check Docker build configuration
+        run: bash tests/test_docker_build.sh
+
       - name: Verify required open-source files
         run: |
           test -f README.md
@@ -51,7 +59,7 @@ jobs:
 
       - name: Check forbidden public markers
         run: |
-          if git grep -IlE '#[[:space:]]*nhb|([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+/[^ ]+@sha256:|jenkins/model_test_env|/public[0-9]*/home/' -- README.md Dockerfile scripts examples docs hcu_slime; then
+          if git grep -IlE '#[[:space:]]*nhb|([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+/[^ ]+@sha256:|jenkins[/]model_test_env|/public[0-9]*/home/' -- README.md Dockerfile scripts examples docs hcu_slime; then
             echo "Found a forbidden marker or internal path."
             exit 1
           fi

@@ -1,4 +1,12 @@
 hcu_slime/overrides/** text eol=lf
 examples/**/*.sh text eol=lf
 scripts/build-docker-image.sh text eol=lf
+tests/test_docker_build.sh text eol=lf
+.dockerignore text eol=lf
+Dockerfile text eol=lf
+docker/Dockerfile.dtk text eol=lf
+scripts/build-dtk-image.sh text eol=lf
+docker/coding-rl/* text eol=lf
+# Unified diffs preserve a space for empty context lines. Docker checks added lines at git apply.
+docker/coding-rl/*.patch whitespace=-blank-at-eol
 image-rebuild/rebuild.sh text eol=lf

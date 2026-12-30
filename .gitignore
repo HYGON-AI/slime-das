@@ -196,6 +196,9 @@ _examples_synced/
 
 .codex-doc-review/
 /.das-runtime/
+/docker/coding-rl/materials/
+docker-build.env
+/examples/coding_agent_rl/README.local.md
 
 /AGENTS.md
 /agents.md

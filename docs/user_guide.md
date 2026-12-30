@@ -73,6 +73,8 @@ unset HCU_MEGATRON_ROOT HCU_MEGATRON_BRIDGE_ROOT MEGATRON_LM_ROOT MEGATRON_BRIDG
 
 ## 2. 支持模型和示例
 
+[Coding Agent RL](../examples/coding_agent_rl/README.md) 使用 Codex 和 Claude Code 在 MiMo 编程任务上训练 Qwen3.8-27B，涵盖 Sunabako 沙箱启动、回连验证和全异步训练。
+
 | 模型                                 | 实测范围           | 示例脚本                                                                       |
 | ---------------------------------- | -------------- | -------------------------------------------------------------------------- |
 | Qwen3-4B                           | 标准训练           | `examples/models/run_qwen3_4b.sh`                                                 |

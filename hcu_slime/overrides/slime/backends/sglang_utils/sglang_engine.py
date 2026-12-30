@@ -16,6 +16,7 @@ from slime.ray.ray_actor import RayActor
 from slime.utils import accelerator
 from slime.utils.http_utils import get_host_info
 from hcu_slime.model_config import sglang_model_config_overrides
+from hcu_slime.sglang_plugin import hcu_plugin_enabled, run_server
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ def launch_server_process(server_args: ServerArgs) -> multiprocessing.Process:
     os.environ.pop("PYTORCH_CUDA_ALLOC_CONF", None)
     os.environ.pop("PYTORCH_ALLOC_CONF", None)
 
-    if getattr(server_args, "encoder_only", False):
+    if getattr(server_args, "encoder_only", False) and not hcu_plugin_enabled(os.environ):
         from sglang.srt.disaggregation.encode_server import launch_server_process as sglang_launch_server_process
 
         return sglang_launch_server_process(
@@ -65,14 +66,13 @@ def launch_server_process(server_args: ServerArgs) -> multiprocessing.Process:
 
 
 def _launch_server(server_args, parent_pid):
-    from sglang.srt.entrypoints.http_server import launch_server
     from sglang.srt.utils import kill_itself_when_parent_died
 
     # A wedged actor cannot run shutdown(). Its server must still release GPUs
     # when the owner kills that actor before creating a replacement engine.
     kill_itself_when_parent_died()
     if os.getppid() == parent_pid:
-        launch_server(server_args)
+        run_server(server_args)
 
 
 def _wait_server_healthy(base_url, api_key, is_process_alive):
