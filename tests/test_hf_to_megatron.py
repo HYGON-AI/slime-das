@@ -16,14 +16,15 @@ except ModuleNotFoundError:
     _has_megatron = False
 if not _has_megatron:
     _megatron_utils = types.ModuleType("slime.backends.megatron_utils")
-    _megatron_utils.__path__ = [str(Path(__file__).resolve().parents[1] / "slime/backends/megatron_utils")]
+    source_root = Path(__file__).resolve().parents[1] / "3rdparty/slime"
+    _megatron_utils.__path__ = [str(source_root / "slime/backends/megatron_utils")]
     sys.modules["slime.backends.megatron_utils"] = _megatron_utils
 
 from slime.backends.megatron_utils.hf_to_megatron import _LOADERS
 from slime.backends.megatron_utils.hf_to_megatron.common import SafetensorReader
 from slime.backends.megatron_utils.hf_to_megatron.deepseek import deepseek_hf_tensor
 from slime.backends.megatron_utils.hf_to_megatron.glm import glm4_hf_tensor, glm4_moe_hf_tensor
-from slime.backends.megatron_utils.hf_to_megatron.glm5_next import glm5_next_hf_tensor
+from hcu_slime.conversion.glm5_next_to_megatron import glm5_next_hf_tensor
 from slime.backends.megatron_utils.hf_to_megatron.qwen import (
     mimo_hf_tensor,
     minimax_m2_hf_tensor,
@@ -35,7 +36,7 @@ from slime.backends.megatron_utils.megatron_to_hf import _convert_to_hf_core
 from slime.backends.megatron_utils.megatron_to_hf.deepseekv3 import convert_deepseekv3_to_hf
 from slime.backends.megatron_utils.megatron_to_hf.glm4 import convert_glm4_to_hf
 from slime.backends.megatron_utils.megatron_to_hf.glm4moe import convert_glm4moe_to_hf
-from slime.backends.megatron_utils.megatron_to_hf.glm5_next import convert_glm5_next_to_hf
+from hcu_slime.conversion.glm5_next_to_hf import convert_glm5_next_to_hf
 from slime.backends.megatron_utils.megatron_to_hf.mimo import convert_mimo_to_hf
 from slime.backends.megatron_utils.megatron_to_hf.minimax_m2 import convert_minimax_m2_to_hf
 from slime.backends.megatron_utils.megatron_to_hf.qwen2 import convert_qwen2_to_hf

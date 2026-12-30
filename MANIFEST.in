@@ -1,0 +1,4 @@
+include requirements.txt tools/prepare_slime.py
+recursive-include hcu_slime/overrides *.py
+include 3rdparty/slime/examples/eval_multi_task/requirements_ifbench.txt
+prune .das-runtime

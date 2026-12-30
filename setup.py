@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Modified by Hygon Information Technology Co., Ltd., 2026.
 
-import sys
-import platform
+from pathlib import Path
+from runpy import run_path
 
-from setuptools import find_packages, setup
-from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
+from setuptools import find_namespace_packages, find_packages, setup
+from setuptools.command.build_py import build_py
 
 
 def _fetch_requirements(path):
@@ -14,31 +14,47 @@ def _fetch_requirements(path):
         return [r.strip() for r in fd.readlines() if r.strip() and not r.startswith("#")]
 
 
-# Custom wheel class to modify the wheel name
-class bdist_wheel(_bdist_wheel):
-    def finalize_options(self):
-        _bdist_wheel.finalize_options(self)
-        self.root_is_pure = False
-
-    def get_tag(self):
-        python_version = f"cp{sys.version_info.major}{sys.version_info.minor}"
-        abi_tag = f"{python_version}"
-
-        if platform.system() == "Linux":
-            platform_tag = "manylinux1_x86_64"
-        else:
-            platform_tag = platform.system().lower()
-
-        return python_version, abi_tag, platform_tag
+root = Path(__file__).resolve().parent
+source = run_path(str(root / "tools/prepare_slime.py"))
+upstream = source["UPSTREAM"]
+upstream_dir = source["SUBMODULE"]
+overrides = source["override_files"]()
+if (upstream / ".git").exists() or not (root / "PKG-INFO").is_file():
+    source["prepare"]("validate")
+upstream_packages = find_namespace_packages(
+    where=upstream_dir,
+    include=["slime", "slime.*", "slime_plugins", "slime_plugins.*"],
+    exclude=["*.__pycache__*"],
+)
 
 
-# Setup configuration
+class BuildHcuSlime(build_py):
+    def run(self):
+        super().run()
+        if self.dry_run:
+            return
+        build_dir = Path(self.build_lib)
+        for path, contents in overrides.items():
+            destination = build_dir / path
+            if not (upstream / path).is_file() or not destination.is_file():
+                raise RuntimeError(f"Slime override has no packaged upstream module: {path}")
+            destination.write_bytes(contents)
+        requirements = upstream / source["IFBENCH_REQUIREMENTS"]
+        (build_dir / "slime" / "rollout" / "rm_hub" / requirements.name).write_bytes(requirements.read_bytes())
+
+    def get_outputs(self, include_bytecode=1):
+        data = Path(self.build_lib) / "slime/rollout/rm_hub" / source["IFBENCH_REQUIREMENTS"].name
+        return [*super().get_outputs(include_bytecode), str(data)]
+
+
 setup(
+    cmdclass={"build_py": BuildHcuSlime},
     author="HYGON Information Technology Co., Ltd.",
     name="slime-das",
-    version="0.3.0",
-    packages=find_packages(include=["slime*", "slime_plugins*"]),
-    include_package_data=True,
+    version="0.4.0",
+    packages=upstream_packages + find_packages(include=["hcu_slime", "hcu_slime.*"]),
+    package_dir={name: f"{upstream_dir}/{name}" for name in source["PACKAGES"]},
+    package_data={"slime": ["**/*.cu", "**/*.cuh"]},
     install_requires=_fetch_requirements("requirements.txt"),
     extras_require={},
     python_requires=">=3.10",
@@ -49,5 +65,4 @@ setup(
         "Topic :: Scientific/Engineering :: Artificial Intelligence",
         "Topic :: System :: Distributed Computing",
     ],
-    cmdclass={"bdist_wheel": bdist_wheel},
 )

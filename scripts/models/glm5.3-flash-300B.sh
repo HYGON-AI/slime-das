@@ -3,7 +3,7 @@
 # GLM-5.3 Flash (checkpoint model_type: glm5_next).
 # KDA / no-RoPE MLA, 4-token pooled DSA, 4-stream mHC, and CogViT.
 MODEL_ARGS=(
-    --spec slime_plugins.models.glm5_next.model get_glm5_next_model_provider
+    --spec hcu_slime.models.glm5_next.model get_glm5_next_model_provider
     --model-name glm5_next
     --num-layers 45
     --hidden-size 4096

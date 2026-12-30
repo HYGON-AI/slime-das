@@ -8,9 +8,9 @@ import pytest
 
 NUM_GPUS = 0
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+SLIME_ROOT = Path(__file__).resolve().parents[1] / "3rdparty" / "slime"
+if str(SLIME_ROOT) not in sys.path:
+    sys.path.insert(0, str(SLIME_ROOT))
 
 
 class _FakeFlattenedTensorBucket:
@@ -59,15 +59,15 @@ def _install_fake_deps(monkeypatch):
     dist_state = types.SimpleNamespace(rank=0, world_size=2, gathered=None, local_object=None)
 
     slime_pkg = types.ModuleType("slime")
-    slime_pkg.__path__ = [str(REPO_ROOT / "slime")]
+    slime_pkg.__path__ = [str(SLIME_ROOT / "slime")]
     slime_backends_pkg = types.ModuleType("slime.backends")
-    slime_backends_pkg.__path__ = [str(REPO_ROOT / "slime" / "backends")]
+    slime_backends_pkg.__path__ = [str(SLIME_ROOT / "slime" / "backends")]
     megatron_utils_pkg = types.ModuleType("slime.backends.megatron_utils")
-    megatron_utils_pkg.__path__ = [str(REPO_ROOT / "slime" / "backends" / "megatron_utils")]
+    megatron_utils_pkg.__path__ = [str(SLIME_ROOT / "slime" / "backends" / "megatron_utils")]
     update_weight_pkg = types.ModuleType("slime.backends.megatron_utils.update_weight")
-    update_weight_pkg.__path__ = [str(REPO_ROOT / "slime" / "backends" / "megatron_utils" / "update_weight")]
+    update_weight_pkg.__path__ = [str(SLIME_ROOT / "slime" / "backends" / "megatron_utils" / "update_weight")]
     slime_utils_pkg = types.ModuleType("slime.utils")
-    slime_utils_pkg.__path__ = [str(REPO_ROOT / "slime" / "utils")]
+    slime_utils_pkg.__path__ = [str(SLIME_ROOT / "slime" / "utils")]
     accelerator_mod = types.ModuleType("slime.utils.accelerator")
     accelerator_mod.device = lambda: "cuda:0"
     accelerator_mod.current_device = lambda: "cuda:0"
@@ -171,7 +171,7 @@ def _load_update_weight_module(monkeypatch):
     module_name = "slime.backends.megatron_utils.update_weight.update_weight_from_tensor"
     sys.modules.pop(module_name, None)
     module_path = (
-        REPO_ROOT / "slime" / "backends" / "megatron_utils" / "update_weight" / "update_weight_from_tensor.py"
+        SLIME_ROOT / "slime" / "backends" / "megatron_utils" / "update_weight" / "update_weight_from_tensor.py"
     )
     spec = importlib.util.spec_from_file_location(module_name, module_path)
     module = importlib.util.module_from_spec(spec)

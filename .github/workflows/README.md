@@ -39,6 +39,12 @@ default branch before using them. The legacy runner requires its original
 `SLIME_DAS_*` variables. Unsupported or ambiguous layouts fail before a test
 job starts. Branches with a known layout need no new label workflow.
 
+When migrating a branch from the native layout to submodules, the label
+handler still selects the native launcher from the pre-migration base.
+Run both manual workflows on the reviewed migration branch in the target
+repository before merging. Check that the tested SHA is still current.
+After the migration, the router selects the submodule launcher for new PRs.
+
 Keep release branches' manual workflows, and remove any branch-local
 `pull_request: labeled` HCU triggers before enabling the router. Otherwise
 the old and new handlers may both schedule work for the same label.
@@ -76,7 +82,7 @@ secrets only when an external credential is strictly required.
 ## Test scope and pass criteria
 
 The workflow starts an isolated local Ray head, runs the existing
-`hcu_example/run_qwen3_4b.sh` with one rollout and minimum batch sizes, then
+`examples/models/run_qwen3_4b.sh` on main with one rollout and minimum batch sizes, then
 uploads logs and stops Ray. The smoke test and disaggregated scenarios use
 two devices for training and two for rollout. The colocated PPO scenario
 shares all four devices between the actor, critic, and rollout. The smoke test

@@ -195,3 +195,7 @@ _examples_synced/
 .DS_Store
 
 .codex-doc-review/
+/.das-runtime/
+
+/AGENTS.md
+/agents.md
